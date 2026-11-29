@@ -17,12 +17,12 @@ public class Layout extends BaseEntity {
     @Column(nullable = false, unique = true)
     private String name;
 
-
+    /** JSON раскладки: { canvas, widgets: [...] }. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private String json;
 
-
+    /** Активная раскладка, которую показывает /overlay.html. */
     @Column(nullable = false)
     private boolean active;
 }

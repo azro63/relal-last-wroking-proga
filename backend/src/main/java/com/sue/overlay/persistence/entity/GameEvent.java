@@ -20,7 +20,7 @@ public class GameEvent {
     @Column(name = "game_time", nullable = false)
     private int gameTime;
 
-
+    /** JSON-строка; Hibernate сам приведёт её к jsonb. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload")
     private String payload;

@@ -24,7 +24,7 @@ public class LiveStateService {
         return emitter;
     }
 
-
+    /** Публикует событие всем подписчикам. Для "state" запоминает последнее значение. */
     public void publish(String name, Object data) {
         if ("state".equals(name)) lastState = data;
         for (SseEmitter e : emitters) send(e, name, data);

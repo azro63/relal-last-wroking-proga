@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 public class GameStatePersistenceService {
 
     private static final Logger log = LoggerFactory.getLogger(GameStatePersistenceService.class);
-
+    /** Писать снимок не чаще, чем раз в N игровых секунд. */
     private static final int SNAPSHOT_INTERVAL_SEC = 10;
 
     private final GameSnapshotRepository snapshotRepository;
@@ -41,7 +41,7 @@ public class GameStatePersistenceService {
 
         int clock = gameState.getMap().getClockTime();
         Integer last = lastSavedClock;
-
+        // Если часы пошли назад (новая игра) - тоже сохраняем
         if (last != null && clock >= last && clock - last < SNAPSHOT_INTERVAL_SEC) return;
         lastSavedClock = clock;
 
@@ -67,7 +67,7 @@ public class GameStatePersistenceService {
         }
     }
 
-
+    /** Валидный JSON для колонки jsonb (toString() валидным JSON не является). */
     private String toJson(Object payload) {
         if (payload == null) return null;
         try {

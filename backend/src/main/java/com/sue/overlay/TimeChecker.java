@@ -31,7 +31,7 @@ public class TimeChecker {
 
         GameStateServer.create(DOTA_GSI_PORT)
                 .setSpectatingListener(gameState -> {
-
+                    // 1. Сначала live-поток: оверлею БД не нужна
                     try {
                         Integer clock = gameState.getMap() != null ? gameState.getMap().getClockTime() : null;
                         List<LiveState.LiveEvent> events = gameState.getEvents() == null ? List.of()
@@ -43,7 +43,7 @@ public class TimeChecker {
                         log.warn("Не удалось опубликовать live-состояние", ex);
                     }
 
-
+                    // 2. Потом история в БД
                     if (gameState.getMap() != null) {
                         persistenceService.saveSnapshot(gameState);
                     }
