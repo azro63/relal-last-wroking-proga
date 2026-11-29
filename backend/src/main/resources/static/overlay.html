@@ -5,7 +5,7 @@
 <title>Overlay</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-  #root { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #root { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
   .widget { position: absolute; }
 </style>
 </head>
@@ -17,8 +17,8 @@ import { WIDGETS } from '/widgets.js';
 const root = document.getElementById('root');
 let layout = null;
 const els = new Map();
-const state = { clockTime: null, feed: [] };
-const seen = new Set();
+const state = { clockTime: null, feed: [], editor: false };
+let seen = new Set();
 
 function fit() {
   const c = layout?.canvas || { width: 1920, height: 1080 };
@@ -29,7 +29,9 @@ function fit() {
 }
 
 function update() {
-  for (const { w, el } of els.values()) WIDGETS[w.type]?.render(el, w.props || {}, state);
+  for (const { w, el } of els.values()) {
+    try { WIDGETS[w.type]?.render(el, w.props || {}, state); } catch (e) { console.error(w.type, e); }
+  }
 }
 
 function build() {
@@ -55,16 +57,21 @@ async function loadLayout() {
 
 addEventListener('resize', fit);
 loadLayout();
+setInterval(update, 1000);   // для часов, отсчёта и таймеров
 
 const es = new EventSource('/api/live');
 es.addEventListener('state', e => {
   const d = JSON.parse(e.data);
+  // часы пошли назад: началась новая игра, сбрасываем ленту
+  if (d.clockTime != null && state.clockTime != null && d.clockTime < state.clockTime - 30) {
+    state.feed = []; seen = new Set();
+  }
   if (d.clockTime != null) state.clockTime = d.clockTime;
   for (const ev of d.events || []) {
     const key = ev.type + '@' + ev.gameTime;
     if (seen.has(key)) continue;       // GSI может присылать одно событие в нескольких тиках
     seen.add(key);
-    state.feed.push(ev);
+    state.feed.push({ ...ev, clock: state.clockTime });   // время по игровым часам на момент получения
   }
   if (state.feed.length > 100) state.feed.splice(0, state.feed.length - 100);
   update();

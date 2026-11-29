@@ -6,9 +6,9 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #1b1d23; color: #ddd; font: 14px 'Segoe UI', Arial, sans-serif; }
-  header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #262932; }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #262932; flex-wrap: wrap; }
   main { flex: 1; display: flex; min-height: 0; }
-  aside { width: 240px; padding: 12px; background: #262932; overflow-y: auto; }
+  aside { width: 250px; padding: 12px; background: #262932; overflow-y: auto; }
   #stage { flex: 1; position: relative; overflow: hidden; }
   #canvas { position: absolute; left: 10px; top: 10px; width: 1920px; height: 1080px; transform-origin: 0 0;
     background: repeating-conic-gradient(#2d3038 0% 25%, #23252c 0% 50%) 0 0 / 40px 40px; outline: 1px solid #555; }
@@ -20,10 +20,13 @@
   button { cursor: pointer; } button:hover { background: #40455a; }
   #palette button { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
   label { display: block; margin: 8px 0 2px; font-size: 12px; color: #9aa; }
-  #props input { width: 100%; }
+  #props input, #props select { width: 100%; }
   #props input[type=color] { height: 32px; padding: 2px; }
+  #props .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  #props img.th { max-width: 100%; max-height: 70px; margin-top: 6px; display: block; background: #444; }
   h4 { margin: 0 0 10px; }
-  #msg { margin-left: auto; color: #8c8; }
+  #msg { margin-left: auto; }
+  .hint { color: #778; font-size: 12px; margin-top: 12px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -35,10 +38,15 @@
   <button id="act">Сделать активным</button>
   <button id="del">Удалить</button>
   <a href="/overlay.html" target="_blank" style="color:#4da3ff">открыть оверлей</a>
+  <label style="margin:0 0 0 12px">Фон-скриншот (только в редакторе):</label>
+  <input type="file" id="bg" accept="image/*">
   <span id="msg"></span>
 </header>
 <main>
-  <aside><h4>Виджеты</h4><div id="palette"></div></aside>
+  <aside>
+    <h4>Виджеты</h4><div id="palette"></div>
+    <div class="hint">Стрелки: сдвиг на 1 px (Shift — 10 px)<br>Ctrl+D: копия<br>Delete: удалить</div>
+  </aside>
   <section id="stage"><div id="canvas"></div></section>
   <aside id="props"></aside>
 </main>
@@ -47,15 +55,15 @@
 import { WIDGETS } from '/widgets.js';
 
 const $ = id => document.getElementById(id);
-const demo = { clockTime: 754, feed: [
-  { type: 'roshan_killed', gameTime: 700 }, { type: 'aegis_picked_up', gameTime: 705 }, { type: 'tower_killed', gameTime: 740 } ] };
+const demo = { editor: true, clockTime: 754, feed: [
+  { type: 'roshan_killed', gameTime: 700, clock: 600 }, { type: 'aegis_picked_up', gameTime: 705, clock: 605 }, { type: 'tower_killed', gameTime: 740, clock: 640 } ] };
 const blank = () => ({ canvas: { width: 1920, height: 1080 }, widgets: [] });
 const uid = () => 'w' + Math.random().toString(36).slice(2, 8);
 const snap = v => Math.round(v / 10) * 10;
 
-let layout = blank(), currentId = null, selected = null, scale = 1;
+let layout = blank(), currentId = null, selected = null, scale = 1, dragging = false;
 
-function msg(t, bad) { const m = $('msg'); m.textContent = t; m.style.color = bad ? '#e88' : '#8c8'; setTimeout(() => m.textContent = '', 3000); }
+function msg(t, bad) { const m = $('msg'); m.textContent = t; m.style.color = bad ? '#e88' : '#8c8'; setTimeout(() => m.textContent = '', 4000); }
 
 function fit() {
   const st = $('stage');
@@ -74,10 +82,10 @@ function renderCanvas() {
     const content = document.createElement('div');
     content.style.cssText = 'width:100%;height:100%;pointer-events:none';
     el.appendChild(content);
-    WIDGETS[w.type]?.render(content, w.props || {}, demo);
-    const h = document.createElement('div'); h.className = 'h'; el.appendChild(h);
+    try { WIDGETS[w.type]?.render(content, w.props || {}, demo); } catch (e) { console.error(e); }
+    const hd = document.createElement('div'); hd.className = 'h'; el.appendChild(hd);
     el.addEventListener('pointerdown', e => startDrag(e, w, el, 'move'));
-    h.addEventListener('pointerdown', e => startDrag(e, w, el, 'resize'));
+    hd.addEventListener('pointerdown', e => startDrag(e, w, el, 'resize'));
     c.appendChild(el);
   }
 }
@@ -85,6 +93,7 @@ function renderCanvas() {
 function startDrag(e, w, el, mode) {
   e.preventDefault(); e.stopPropagation();
   if (selected !== w.id) { selected = w.id; renderCanvas(); renderProps(); el = [...$('canvas').children][layout.widgets.indexOf(w)]; }
+  dragging = true;
   const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y, ow = w.w, oh = w.h;
   const move = ev => {
     const dx = (ev.clientX - sx) / scale, dy = (ev.clientY - sy) / scale;
@@ -92,11 +101,31 @@ function startDrag(e, w, el, mode) {
     else { w.w = Math.max(20, snap(ow + dx)); w.h = Math.max(20, snap(oh + dy)); }
     geom(el, w);
   };
-  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); renderCanvas(); renderProps(); };
+  const up = () => { dragging = false; removeEventListener('pointermove', move); removeEventListener('pointerup', up); renderCanvas(); renderProps(); };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
 
 $('canvas').addEventListener('pointerdown', () => { selected = null; renderCanvas(); renderProps(); });
+
+// ---- загрузка картинок: ужимаем до 1920 px и кладём прямо в JSON раскладки ----
+function readImage(file, cb) {
+  const raw = /gif|svg/.test(file.type);              // анимацию и векторы не трогаем
+  if (raw) {
+    const r = new FileReader();
+    r.onload = () => done(r.result); r.readAsDataURL(file); return;
+  }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 1920 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    done(c.toDataURL(/png|webp/.test(file.type) ? 'image/png' : 'image/jpeg', 0.9));   // PNG сохраняет прозрачность
+  };
+  img.onerror = () => msg('Не удалось прочитать картинку', true);
+  img.src = url;
+  function done(data) { if (data.length > 4e6) msg('Картинка тяжёлая (' + (data.length / 1e6).toFixed(1) + ' МБ), лучше уменьшить', true); cb(data); }
+}
 
 function renderProps() {
   const p = $('props'); p.innerHTML = '';
@@ -104,30 +133,75 @@ function renderProps() {
   if (!w) { p.innerHTML = '<h4>Свойства</h4><div style="color:#888">Выбери виджет на холсте</div>'; return; }
   const def = WIDGETS[w.type];
   p.innerHTML = `<h4>${def.title}</h4>`;
-  const field = (label, type, get, set) => {
+  w.props ||= {};
+
+  const field = (label, type, get, set, opts) => {
     const l = document.createElement('label'); l.textContent = label;
-    const i = document.createElement('input'); i.type = type; i.value = get();
-    i.addEventListener('input', () => { set(type === 'number' ? Number(i.value) : i.value); renderCanvas(); });
+    let i;
+    if (type === 'select') {
+      i = document.createElement('select');
+      for (const o of opts) { const op = document.createElement('option'); op.value = o; op.textContent = o; i.appendChild(op); }
+      i.value = get() || opts[0];
+      i.addEventListener('change', () => { set(i.value); renderCanvas(); });
+    } else if (type === 'image') {
+      i = document.createElement('div');
+      const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+      f.onchange = () => { if (f.files[0]) readImage(f.files[0], url => { set(url); renderCanvas(); renderProps(); }); };
+      i.appendChild(f);
+      if (get()) {
+        const th = document.createElement('img'); th.className = 'th'; th.src = get(); i.appendChild(th);
+        const b = document.createElement('button'); b.textContent = 'Убрать картинку'; b.style.marginTop = '6px';
+        b.onclick = () => { set(''); renderCanvas(); renderProps(); }; i.appendChild(b);
+      }
+    } else {
+      i = document.createElement('input'); i.type = type; i.value = get();
+      i.addEventListener('input', () => { set(type === 'number' ? Number(i.value) : i.value); renderCanvas(); });
+    }
     p.append(l, i);
   };
+
   for (const k of ['x', 'y', 'w', 'h']) field(k.toUpperCase(), 'number', () => w[k], v => w[k] = v);
-  w.props ||= {};
   for (const f of def.schema) {
     let type = f.type;
-    // <input type=color> не понимает rgba(), поэтому для цвета проверяем формат
+    // <input type=color> не понимает rgba() и градиенты, для них показываем текстовое поле
     if (type === 'color' && !/^#[0-9a-f]{6}$/i.test(w.props[f.key] || '#ffffff')) type = 'text';
-    field(f.label, type, () => w.props[f.key] ?? '', v => w.props[f.key] = v);
+    field(f.label, type, () => w.props[f.key] ?? '', v => w.props[f.key] = v, f.options);
   }
-  const b = document.createElement('button'); b.textContent = 'Удалить виджет'; b.style.marginTop = '14px';
-  b.onclick = removeSelected; p.appendChild(b);
+
+  const row = document.createElement('div'); row.className = 'row';
+  const mk = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; row.appendChild(b); };
+  mk('Копия', duplicate); mk('Вперёд', () => moveZ(true)); mk('Назад', () => moveZ(false)); mk('Удалить', removeSelected);
+  p.appendChild(row);
 }
 
 function removeSelected() {
   layout.widgets = layout.widgets.filter(x => x.id !== selected);
   selected = null; renderCanvas(); renderProps();
 }
+function duplicate() {
+  const w = layout.widgets.find(x => x.id === selected); if (!w) return;
+  const c = structuredClone(w); c.id = uid(); c.x += 20; c.y += 20;
+  layout.widgets.push(c); selected = c.id; renderCanvas(); renderProps();
+}
+function moveZ(front) {
+  const i = layout.widgets.findIndex(x => x.id === selected); if (i < 0) return;
+  const [w] = layout.widgets.splice(i, 1);
+  front ? layout.widgets.push(w) : layout.widgets.unshift(w);
+  renderCanvas();
+}
+
 addEventListener('keydown', e => {
-  if (e.key === 'Delete' && selected && !/INPUT|SELECT/.test(document.activeElement.tagName)) removeSelected();
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const w = layout.widgets.find(x => x.id === selected); if (!w) return;
+  const step = e.shiftKey ? 10 : 1;
+  if (e.key === 'Delete') removeSelected();
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
+  else if (e.key === 'ArrowLeft') { w.x -= step; }
+  else if (e.key === 'ArrowRight') { w.x += step; }
+  else if (e.key === 'ArrowUp') { w.y -= step; }
+  else if (e.key === 'ArrowDown') { w.y += step; }
+  else return;
+  e.preventDefault(); renderCanvas(); renderProps();
 });
 
 // ---- палитра ----
@@ -139,6 +213,12 @@ for (const [type, def] of Object.entries(WIDGETS)) {
   };
   $('palette').appendChild(b);
 }
+
+// ---- фон-скриншот (только для редактора) ----
+$('bg').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('canvas').style.background = `url(${URL.createObjectURL(f)}) 0 0 / 100% 100%`;
+};
 
 // ---- API ----
 async function loadList(selectId) {
@@ -170,7 +250,8 @@ $('save').onclick = async () => {
 
 $('act').onclick = async () => {
   if (!currentId) return msg('Сначала сохрани раскладку', true);
-  await fetch(`/api/layouts/${currentId}/activate`, { method: 'POST' });
+  const r = await fetch(`/api/layouts/${currentId}/activate`, { method: 'POST' });
+  if (!r.ok) return msg('Ошибка ' + r.status, true);
   await loadList(currentId); msg('Активна в оверлее');
 };
 
@@ -181,6 +262,7 @@ $('del').onclick = async () => {
 };
 
 addEventListener('resize', fit);
+setInterval(() => { if (!dragging && layout.widgets.some(w => w.type === 'countdown' || w.type === 'real-clock')) renderCanvas(); }, 1000);
 fit(); renderCanvas(); renderProps(); loadList();
 </script>
 </body>
