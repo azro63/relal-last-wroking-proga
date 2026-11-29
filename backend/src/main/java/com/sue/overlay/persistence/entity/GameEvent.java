@@ -21,8 +21,8 @@ public class GameEvent {
     private int gameTime;
 
     /** JSON-строка; Hibernate сам приведёт её к jsonb. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "payload")
+    @Column(name = "payload", columnDefinition = "jsonb")
+    @org.hibernate.annotations.ColumnTransformer(write = "?::jsonb")
     private String payload;
 
     @Column(name = "captured_at", nullable = false)

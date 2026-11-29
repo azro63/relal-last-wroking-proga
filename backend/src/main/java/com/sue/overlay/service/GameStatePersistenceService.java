@@ -1,7 +1,5 @@
 package com.sue.overlay.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.mrbean355.dota2.gamestate.SpectatingGameState;
 import com.sue.overlay.persistence.entity.GameEvent;
 import com.sue.overlay.persistence.entity.GameSnapshot;
@@ -11,6 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 
@@ -41,7 +41,6 @@ public class GameStatePersistenceService {
 
         int clock = gameState.getMap().getClockTime();
         Integer last = lastSavedClock;
-        // Если часы пошли назад (новая игра) - тоже сохраняем
         if (last != null && clock >= last && clock - last < SNAPSHOT_INTERVAL_SEC) return;
         lastSavedClock = clock;
 
@@ -72,10 +71,10 @@ public class GameStatePersistenceService {
         if (payload == null) return null;
         try {
             return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             try {
                 return objectMapper.writeValueAsString(payload.toString());
-            } catch (JsonProcessingException ex) {
+            } catch (JacksonException ex) {
                 return null;
             }
         }

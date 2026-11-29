@@ -18,8 +18,7 @@ public class Layout extends BaseEntity {
     private String name;
 
     /** JSON раскладки: { canvas, widgets: [...] }. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "text")
     private String json;
 
     /** Активная раскладка, которую показывает /overlay.html. */
