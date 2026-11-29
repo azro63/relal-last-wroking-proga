@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Overlay</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  #root { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .widget { position: absolute; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { WIDGETS } from '/widgets.js';
+
+const root = document.getElementById('root');
+let layout = null;
+const els = new Map();
+const state = { clockTime: null, feed: [] };
+const seen = new Set();
+
+function fit() {
+  const c = layout?.canvas || { width: 1920, height: 1080 };
+  const s = Math.min(innerWidth / c.width, innerHeight / c.height);
+  root.style.width = c.width + 'px';
+  root.style.height = c.height + 'px';
+  root.style.transform = `scale(${s})`;
+}
+
+function update() {
+  for (const { w, el } of els.values()) WIDGETS[w.type]?.render(el, w.props || {}, state);
+}
+
+function build() {
+  root.innerHTML = ''; els.clear();
+  for (const w of layout.widgets) {
+    const el = document.createElement('div');
+    el.className = 'widget';
+    el.style.cssText = `left:${w.x}px;top:${w.y}px;width:${w.w}px;height:${w.h}px`;
+    root.appendChild(el);
+    els.set(w.id, { w, el });
+  }
+  fit(); update();
+}
+
+async function loadLayout() {
+  try {
+    const r = await fetch('/api/layouts/active');
+    if (!r.ok) { layout = null; root.innerHTML = ''; els.clear(); return; }
+    layout = JSON.parse((await r.json()).json);
+    build();
+  } catch (e) { console.error(e); }
+}
+
+addEventListener('resize', fit);
+loadLayout();
+
+const es = new EventSource('/api/live');
+es.addEventListener('state', e => {
+  const d = JSON.parse(e.data);
+  if (d.clockTime != null) state.clockTime = d.clockTime;
+  for (const ev of d.events || []) {
+    const key = ev.type + '@' + ev.gameTime;
+    if (seen.has(key)) continue;       // GSI может присылать одно событие в нескольких тиках
+    seen.add(key);
+    state.feed.push(ev);
+  }
+  if (state.feed.length > 100) state.feed.splice(0, state.feed.length - 100);
+  update();
+});
+es.addEventListener('layout-changed', loadLayout);
+</script>
+</body>
+</html>
