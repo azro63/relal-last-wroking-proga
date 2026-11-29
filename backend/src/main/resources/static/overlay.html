@@ -40,8 +40,13 @@ function build() {
     const el = document.createElement('div');
     el.className = 'widget';
     el.style.cssText = `left:${w.x}px;top:${w.y}px;width:${w.w}px;height:${w.h}px`;
+    // виджет рисуется во вложенном блоке: render() перезаписывает style элемента,
+    // и без обёртки слетали бы left/top/width/height
+    const content = document.createElement('div');
+    content.style.cssText = 'width:100%;height:100%';
+    el.appendChild(content);
     root.appendChild(el);
-    els.set(w.id, { w, el });
+    els.set(w.id, { w, el: content });
   }
   fit(); update();
 }
