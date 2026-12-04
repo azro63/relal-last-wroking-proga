@@ -104,88 +104,86 @@ public class GameStatePersistenceService {
     }
 
     private OverlayState buildOverlayState(JsonNode root) {
-        List<HeroState> radiantHeroes = new ArrayList<>();
-        List<HeroState> direHeroes = new ArrayList<>();
-        double radiantEco = 0;
-        double direEco = 0;
+    List<HeroState> radiantHeroes = new ArrayList<>();
+    List<HeroState> direHeroes = new ArrayList<>();
+    double radiantEco = 0;
+    double direEco = 0;
 
-        JsonNode mapNode = root.path("map");
-        JsonNode heroesNode = root.path("heroes");
-        JsonNode playersNode = root.path("players");
-        JsonNode itemsNode = root.path("items");
-        
-        // Кто в фокусе камеры?
-        String observedSteamId = root.path("player").path("steamid").asText(null);
+    JsonNode mapNode = root.path("map");
+    JsonNode heroesNode = root.path("hero");       // ВАЖНО: "hero", а не "heroes"
+    JsonNode playersNode = root.path("player");    // ВАЖНО: "player", а не "players"
+    JsonNode itemsNode = root.path("items");
 
-        // Radiant
-        JsonNode radiantPlayers = playersNode.path("radiant");
-        if (radiantPlayers.isArray()) {
-            for (int i = 0; i < radiantPlayers.size(); i++) {
-                JsonNode p = radiantPlayers.get(i);
-                JsonNode h = heroesNode.path("player" + i);
-                JsonNode items = itemsNode.path("player" + i);
-                
-                HeroState hs = mapHero(p, h, items, observedSteamId);
-                radiantHeroes.add(hs);
-                radiantEco += p.path("net_worth").asDouble(0);
-            }
-        }
+    String observedSteamId = root.path("player").path("steamid").asText(null);
 
-        // Dire
-        JsonNode direPlayers = playersNode.path("dire");
-        if (direPlayers.isArray()) {
-            for (int i = 0; i < direPlayers.size(); i++) {
-                JsonNode p = direPlayers.get(i);
-                int heroIndex = i + 5;
-                JsonNode h = heroesNode.path("player" + heroIndex);
-                JsonNode items = itemsNode.path("player" + heroIndex);
-                
-                HeroState hs = mapHero(p, h, items, observedSteamId);
-                direHeroes.add(hs);
-                direEco += p.path("net_worth").asDouble(0);
-            }
-        }
+    // Radiant (team2)
+    JsonNode radiantPlayers = playersNode.path("team2");
+    for (int i = 0; i < 5; i++) {
+        String key = "player" + i;
+        JsonNode p = radiantPlayers.path(key);
+        JsonNode h = heroesNode.path("team2").path(key);
+        JsonNode items = itemsNode.path("team2").path(key);
+        if (p.isMissingNode()) continue;
 
-        return new OverlayState(
-                mapNode.path("clock_time").asInt(0),
-                mapNode.path("daytime").asBoolean(true),
-                mapNode.path("radiant_score").asInt(0),
-                mapNode.path("dire_score").asInt(0),
-                radiantEco,
-                direEco,
-                radiantHeroes,
-                direHeroes
-        );
+        HeroState hs = mapHero(p, h, items, observedSteamId);
+        radiantHeroes.add(hs);
+        radiantEco += p.path("net_worth").asDouble(0);
     }
+
+    // Dire (team3)
+    JsonNode direPlayers = playersNode.path("team3");
+    for (int i = 0; i < 5; i++) {
+        String key = "player" + (i + 5);
+        JsonNode p = direPlayers.path(key);
+        JsonNode h = heroesNode.path("team3").path(key);
+        JsonNode items = itemsNode.path("team3").path(key);
+        if (p.isMissingNode()) continue;
+
+        HeroState hs = mapHero(p, h, items, observedSteamId);
+        direHeroes.add(hs);
+        direEco += p.path("net_worth").asDouble(0);
+    }
+
+    return new OverlayState(
+            mapNode.path("clock_time").asInt(0),
+            mapNode.path("daytime").asBoolean(true),
+            mapNode.path("radiant_score").asInt(0),
+            mapNode.path("dire_score").asInt(0),
+            radiantEco,
+            direEco,
+            radiantHeroes,
+            direHeroes
+    );
+}
 
     private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String observedSteamId) {
-        String playerName = player.path("name").asText("Player");
-        String steamId = player.path("steamid").asText("");
-        boolean observed = observedSteamId != null && observedSteamId.equals(steamId);
+    String playerName = player.path("name").asText("Player");
+    String steamId = player.path("steamid").asText("");
+    boolean observed = observedSteamId != null && observedSteamId.equals(steamId);
 
-        String heroName = hero.path("name").asText("default");
-        int level = hero.path("level").asInt(0);
-        int hpPercent = hero.path("health_percent").asInt(0);
-        int manaPercent = hero.path("mana_percent").asInt(0);
-        boolean alive = hero.path("alive").asBoolean(false);
-        int respawnTimer = hero.path("respawn_seconds").asInt(0);
+    String heroName = hero.path("name").asText("default");
+    int level = hero.path("level").asInt(0);
+    int hpPercent = hero.path("health_percent").asInt(0);
+    int manaPercent = hero.path("mana_percent").asInt(0);
+    boolean alive = hero.path("alive").asBoolean(false);
+    int respawnTimer = hero.path("respawn_seconds").asInt(0);
 
-        Integer kills = player.path("kills").asInt(0);
-        Integer deaths = player.path("deaths").asInt(0);
-        Integer assists = player.path("assists").asInt(0);
-        Integer gpm = player.path("gpm").asInt(0);
-        Integer netWorth = player.path("net_worth").asInt(0);
+    Integer kills = player.path("kills").asInt(0);
+    Integer deaths = player.path("deaths").asInt(0);
+    Integer assists = player.path("assists").asInt(0);
+    Integer gpm = player.path("gpm").asInt(0);
+    Integer netWorth = player.path("net_worth").asInt(0);
 
-        List<Integer> itemsList = new ArrayList<>();
-        for (int s = 0; s < 6; s++) {
-            itemsList.add(items.path("slot" + s).asInt(0));
-        }
-
-        return new HeroState(
-                playerName, heroName, level, hpPercent, manaPercent, alive, respawnTimer,
-                kills, deaths, assists, gpm, netWorth, itemsList, observed
-        );
+    List<Integer> itemsList = new ArrayList<>();
+    for (int s = 0; s < 6; s++) {
+        itemsList.add(items.path("slot" + s).asInt(0));
     }
+
+    return new HeroState(
+            playerName, heroName, level, hpPercent, manaPercent, alive, respawnTimer,
+            kills, deaths, assists, gpm, netWorth, itemsList, observed
+    );
+}
 
     private DraftPayload buildDraftPayload(JsonNode root) {
         JsonNode draftNode = root.path("draft");
