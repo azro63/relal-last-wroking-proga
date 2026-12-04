@@ -225,22 +225,36 @@ const CDN_ITEMS  = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dot
 const STALE_TIMEOUT = 5000;
 const $ = id => document.getElementById(id);
 
-const ITEM_NAMES = {
-  1:'blink', 29:'black_king_bar', 36:'magic_wand', 41:'phase_boots', 50:'travel_boots',
-  63:'power_treads', 65:'hand_of_midas', 75:'wraith_band', 88:'smoke_of_deceit',
-  90:'invis_sword', 108:'aghanims_scepter', 127:'diffusal_blade', 145:'solar_crest',
-  152:'butterfly', 156:'satanic', 163:'ethereal_blade', 168:'refresher_orb',
-  169:'sange_and_yasha', 174:'travel_boots_2', 178:'blade_mail', 250:'heart',
-  254:'travel_boots_2'
-};
-
 const heroSlug = n => String(n || '').replace('npc_dota_hero_', '').toLowerCase();
-const itemSlug = id => ITEM_NAMES[+id] || ('item_' + id);
-const itemImg  = id => id ? `${CDN_ITEMS}${itemSlug(id)}.png` : '';
 const fmtTime  = sec => {
   const s = Math.abs(sec | 0);
   return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 };
+
+// имя предмета уже приходит как "item_ward_observer"
+const itemImg = name => {
+  if (!name) return '';
+  const slug = name.replace('item_', '');
+  return `${CDN_ITEMS}${slug}.png`;
+};
+
+function renderItems(items) {
+  const grid = $('items-grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const name = items?.[i] ?? null;         // null = пустой слот
+    const div = document.createElement('div');
+    div.className = 'item-slot' + (name ? '' : ' empty');
+    if (name) {
+      const img = document.createElement('img');
+      img.src = itemImg(name);
+      img.onerror = () => { div.classList.add('empty'); img.remove(); };
+      div.appendChild(img);
+    }
+    grid.appendChild(div);
+  }
+}
+
 
 function renderPicks(container, heroes) {
   const frag = document.createDocumentFragment();

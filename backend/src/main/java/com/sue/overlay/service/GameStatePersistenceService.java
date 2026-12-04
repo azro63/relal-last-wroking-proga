@@ -110,8 +110,8 @@ public class GameStatePersistenceService {
     double direEco = 0;
 
     JsonNode mapNode = root.path("map");
-    JsonNode heroesNode = root.path("hero");       // ВАЖНО: "hero", а не "heroes"
-    JsonNode playersNode = root.path("player");    // ВАЖНО: "player", а не "players"
+    JsonNode heroesNode = root.path("hero");
+    JsonNode playersNode = root.path("player");
     JsonNode itemsNode = root.path("items");
 
     String observedSteamId = root.path("player").path("steamid").asText(null);
@@ -156,10 +156,10 @@ public class GameStatePersistenceService {
     );
 }
 
-    private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String observedSteamId) {
+private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String observedSteamId) {
     String playerName = player.path("name").asText("Player");
     String steamId = player.path("steamid").asText("");
-    boolean observed = observedSteamId != null && observedSteamId.equals(steamId);
+    boolean observed = observedSteamId != null && !observedSteamId.isEmpty() && observedSteamId.equals(steamId);
 
     String heroName = hero.path("name").asText("default");
     int level = hero.path("level").asInt(0);
@@ -174,9 +174,14 @@ public class GameStatePersistenceService {
     Integer gpm = player.path("gpm").asInt(0);
     Integer netWorth = player.path("net_worth").asInt(0);
 
-    List<Integer> itemsList = new ArrayList<>();
+    // Читаем ИМЕНА предметов из объектов slot0..slot5
+    List<String> itemsList = new ArrayList<>();
     for (int s = 0; s < 6; s++) {
-        itemsList.add(items.path("slot" + s).asInt(0));
+        JsonNode slot = items.path("slot" + s);
+        String itemName = slot.path("name").asText("empty");
+        // "empty" означает пустой слот
+        if ("empty".equals(itemName)) itemName = null;
+        itemsList.add(itemName);
     }
 
     return new HeroState(

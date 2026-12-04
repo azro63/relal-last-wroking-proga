@@ -15,6 +15,6 @@ public record HeroState(
     Integer assists,
     Integer gpm,
     Integer netWorth,
-    List<Integer> items,
+    List<String> items,   // <-- теперь String, а не Integer
     boolean observed
 ) {}
