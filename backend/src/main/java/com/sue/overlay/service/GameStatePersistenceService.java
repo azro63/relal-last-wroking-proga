@@ -73,7 +73,15 @@ public class GameStatePersistenceService {
     }
 
     public void processGameState(SpectatingGameState state) {
-        if (state == null || state.getMap() == null) return;
+        if (state == null || state.getMap() == null) {
+            log.debug("processGameState called with null or empty state");
+            return;
+        }
+
+        log.debug("Processing game state: clockTime={}, gameTime={}, daytime={}",
+                state.getMap().getClockTime(),
+                state.getMap().getGameTime(),
+                state.getMap().isDaytime());
 
         saveSnapshot(state);
 

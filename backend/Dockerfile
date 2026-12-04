@@ -1,5 +1,5 @@
 # Этап сборки
-FROM eclipse-temurin:17-jdk-alpine as build
+FROM eclipse-temurin:21-jdk-alpine as build
 WORKDIR /app
 COPY . .
 
@@ -8,7 +8,7 @@ RUN chmod +x ./gradlew
 RUN ./gradlew clean build -x test
 
 # Этап запуска
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 # Копируем собранный jar-файл из папки build/libs

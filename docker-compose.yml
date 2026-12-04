@@ -15,3 +15,11 @@ services:
     depends_on:
       - redis
     restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - overlay-app
+    restart: unless-stopped
