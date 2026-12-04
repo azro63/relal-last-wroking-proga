@@ -1,11 +1,11 @@
 (() => {
-  const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host || 'localhost:8081'}/ws`;
   const CDN_IMG = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react';
+  const CDN_VIDEO = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/videos/dota_react/heroes/renders/';
   const LOCAL_VIDEO = '/hero-videos/npc_dota_hero_';
   const LOCAL_IMG = '/hero-images/npc_dota_hero_';
 
   const DEBUG = new URLSearchParams(location.search).has('debug');
-  const S = { ws: null, data: null, config: null };
+  const S = { data: null, config: null };
   const $ = id => document.getElementById(id);
 
   const fmtTime = s => { if (s == null || isNaN(s)) return '0:00'; s = Math.abs(Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -13,122 +13,81 @@
 
   function shouldShow() {
     if (DEBUG && S.data?.draft) return true; // ?debug — показывать всегда, когда пришёл драфт
-    if (S.data?.mode !== 'SPECTATING') return false;
-    const d = S.data?.draft;
-    const m = S.data?.match;
-    const st = normalizeState(m?.state);
-
-    if (st.includes('GAMEINPROGRESS') || st.includes('POSTGAME') || st.includes('STRATEGYTIME') || st.includes('PREGAME')) return false;
-    if (st.includes('HEROSELECTION')) return !!d;
+    const d = S.data?.draft, m = S.data?.match;
     if (!d) return false;
-
+    const st = normalizeState(m?.state);
+    if (st.includes('GAMEINPROGRESS') || st.includes('POSTGAME') || st.includes('STRATEGYTIME') || st.includes('PREGAME')) return false;
+    if (st.includes('HEROSELECTION')) return true;
     const has = (d.radiant?.picks?.length || 0) + (d.dire?.picks?.length || 0) + (d.radiant?.bans?.length || 0) + (d.dire?.bans?.length || 0);
     if (has === 0 && d.activeTeam !== 2 && d.activeTeam !== 3) return false;
-    if (m?.gameTime != null && m.gameTime > 0) return false;
-    return true;
+    return !(m?.gameTime != null && m.gameTime > 0);
   }
 
+  let wasVisible = false;
   function render() {
     const bar = $('draft-bar');
-    if (!shouldShow()) { bar.style.display = 'none'; return; }
-    bar.style.display = 'flex';
+    if (!shouldShow()) { bar.style.display = 'none'; wasVisible = false; return; }
+    bar.style.display = 'grid';
+    if (!wasVisible) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; wasVisible = true; }
 
-    const d = S.data.draft;
-    const cfg = S.config || {};
-
-    if (cfg.radiant?.color) document.documentElement.style.setProperty('--radiant', cfg.radiant.color);
-    if (cfg.dire?.color) document.documentElement.style.setProperty('--dire', cfg.dire.color);
-
+    const d = S.data.draft, cfg = S.config || {};
     $('draft-stage').textContent = cfg.stage || 'DRAFT';
 
-    const tRadTag = $('draft-radiant-tag');
-    const tDirTag = $('draft-dire-tag');
-    const tBox = $('timer-box-left');
-    const turnArrow = $('turn-arrow');
-
-    const radName = cfg.radiant?.name || cfg.radiant?.tag || 'RADIANT';
-    const dirName = cfg.dire?.name || cfg.dire?.tag || 'DIRE';
-
-    fitTeamName(tRadTag, radName);
-    fitTeamName(tDirTag, dirName);
+    setLogo('rad-logo', cfg.radiant?.logo);
+    setLogo('dire-logo', cfg.dire?.logo);
+    fitTeamName($('draft-radiant-tag'), cfg.radiant?.name || cfg.radiant?.tag || 'RADIANT');
+    fitTeamName($('draft-dire-tag'), cfg.dire?.name || cfg.dire?.tag || 'DIRE');
 
     const bestOf = cfg.series?.bestOf ?? 3;
     $('draft-series-format').textContent = `до ${Math.ceil(bestOf / 2)} побед`;
     $('draft-score').textContent = `${cfg.series?.radiantWins ?? 0} : ${cfg.series?.direWins ?? 0}`;
 
-    $('draft-timer').textContent = fmtTime(d.activeTimeRemaining || 0);
+    const remaining = d.activeTimeRemaining || 0;
+    const turn = d.activeTeam === 2 || d.activeTeam === 3;
+    $('draft-timer').textContent = fmtTime(remaining);
+    $('timer-box-left').classList.toggle('active', turn);
+    $('timer-box-left').classList.toggle('low', turn && remaining <= 10);
 
-    tBox.classList.remove('active');
-    turnArrow.className = 'turn-arrow';
-    let reserveSec = 0;
+    $('draft-reserve-rad').textContent = fmtTime(d.radiantBonusTime || 0);
+    $('draft-reserve-dire').textContent = fmtTime(d.direBonusTime || 0);
+    $('team-radiant').classList.toggle('active', d.activeTeam === 2);
+    $('team-dire').classList.toggle('active', d.activeTeam === 3);
+    $('draft-bar-fill').style.width = Math.min(100, remaining / 30 * 100) + '%';
 
-    if (d.activeTeam === 2) {
-      tBox.classList.add('active');
-      reserveSec = d.radiantBonusTime || 0;
-      turnArrow.textContent = '◀';
-      turnArrow.classList.add('active-left');
-    } else if (d.activeTeam === 3) {
-      tBox.classList.add('active');
-      reserveSec = d.direBonusTime || 0;
-      turnArrow.textContent = '▶';
-      turnArrow.classList.add('active-right');
+    for (let i = 0; i < 5; i++) {
+      updateHeroSlot(`rad-pick-${i}`, d.radiant?.picks?.[i]);
+      updateHeroSlot(`dire-pick-${i}`, d.dire?.picks?.[i]);
     }
-
-    $('draft-reserve').textContent = fmtTime(reserveSec);
-
-    const radPicks = d.radiant?.picks || [];
-    for (let i = 0; i < 5; i++) updateHeroSlot(`rad-pick-${i}`, radPicks[i]);
-
-    const dirPicks = d.dire?.picks || [];
-    for (let i = 0; i < 5; i++) updateHeroSlot(`dire-pick-${i}`, dirPicks[i]);
-
     renderBans('rad-bans', d.radiant?.bans, 7);
     renderBans('dire-bans', d.dire?.bans, 7);
   }
 
+  function setLogo(id, src) {
+    const el = $(id);
+    if (!el) return;
+    if (src) { if (el.getAttribute('src') !== src) el.src = src; el.style.display = 'block'; }
+    else { el.removeAttribute('src'); el.style.display = 'none'; }
+  }
+
   function fitTeamName(el, text) {
-    if (el.textContent === text && el.style.fontSize) return;
+    if (el.dataset.text === text) return;
+    el.dataset.text = text;
     el.textContent = text;
     el.style.fontSize = '30px';
-
-    const temp = document.createElement('span');
-    temp.style.font = getComputedStyle(el).font;
-    temp.style.visibility = 'hidden';
-    temp.style.position = 'absolute';
-    temp.style.whiteSpace = 'nowrap';
-    temp.textContent = text;
-    document.body.appendChild(temp);
-
-    const textWidth = temp.offsetWidth;
-    document.body.removeChild(temp);
-
-    const available = el.clientWidth;
-
-    if (textWidth > available) {
-      const newSize = Math.max(14, Math.floor(30 * (available / textWidth)));
-      el.style.fontSize = newSize + 'px';
-    }
+    const avail = el.clientWidth || 250;
+    if (el.scrollWidth > avail) el.style.fontSize = Math.max(14, Math.floor(30 * avail / el.scrollWidth)) + 'px';
   }
 
   function updateHeroSlot(slotId, hero) {
-    const slot = $(slotId);
-    const slug = hero?.slug || '';
-    const currentSlug = slot.dataset.slug || '';
-
-    if (currentSlug === slug) return;
-
+    const slot = $(slotId), slug = hero?.slug || '';
+    if ((slot.dataset.slug || '') === slug) return;
     slot.dataset.slug = slug;
-    slot.title = hero?.name || slug || '';
+    slot.title = hero?.name || slug;
+    slot.classList.remove('fresh');
+    if (!slug) { slot.innerHTML = ''; return; }
+    void slot.offsetWidth; slot.classList.add('fresh');
 
-    if (!slug) {
-      slot.innerHTML = '';
-      return;
-    }
-
-    const cdnSrc = `${CDN_IMG}/heroes/${slug}.png`;
-    const localImg = `${LOCAL_IMG}${slug}_png.png`;
-
-    // Запасной вариант: картинка (локальная -> CDN Valve)
+    const localImg = `${LOCAL_IMG}${slug}_png.png`, cdnSrc = `${CDN_IMG}/heroes/${slug}.png`;
     const showImage = () => {
       const img = new Image();
       img.alt = slug;
@@ -136,90 +95,62 @@
       img.src = localImg;
       slot.replaceChildren(img);
     };
-
-    // Основной вариант: локальное видео; если его нет — картинка
     const video = document.createElement('video');
-    video.autoplay = true; video.loop = true; video.muted = true; video.playsInline = true;
-    video.preload = 'auto';
+    video.autoplay = true; video.disablePictureInPicture = true; video.loop = true; video.muted = true; video.playsInline = true; video.preload = 'auto';
     video.poster = localImg;
     video.onerror = showImage;
-    const source = document.createElement('source');
-    source.src = `${LOCAL_VIDEO}${slug}.webm`;
-    source.type = 'video/webm';
-    source.onerror = showImage; // у <video> ошибка загрузки source приходит на самом <source>
-    video.appendChild(source);
-    slot.replaceChildren(video);
+    // видео: сначала локальное, потом CDN Valve; если нет ни одного — статичная картинка
+    const urls = [`${LOCAL_VIDEO}${slug}.webm`, `${CDN_VIDEO}${slug}.webm`];
+    urls.forEach((u, k) => {
+      const source = document.createElement('source');
+      source.src = u; source.type = 'video/webm';
+      if (k === urls.length - 1) source.onerror = showImage; // у <video> ошибка приходит на последнем <source>
+      video.appendChild(source);
+    });
+    const zoom = document.createElement('div'); zoom.className = 'zoom'; zoom.appendChild(video);
+    slot.replaceChildren(zoom);
   }
 
   function renderBans(containerId, bans, total) {
-    const box = $(containerId);
-    const arr = bans || [];
-
+    const box = $(containerId), arr = bans || [];
     if (box.children.length !== total) {
       box.innerHTML = '';
-      for (let i = 0; i < total; i++) {
-        const banSlot = document.createElement('div');
-        banSlot.className = 'ban-slot';
-        box.appendChild(banSlot);
-      }
+      for (let i = 0; i < total; i++) { const s = document.createElement('div'); s.className = 'ban-slot'; box.appendChild(s); }
     }
-
     for (let i = 0; i < total; i++) {
-      const banSlot = box.children[i];
-      const hero = arr[i];
-      const slug = hero?.slug || '';
-
-      if (banSlot.dataset.slug === slug) continue;
-
-      banSlot.dataset.slug = slug;
-      banSlot.title = hero?.name || slug || '';
-
-      if (slug) {
-        const localImg = `${LOCAL_IMG}${slug}_png.png`;
-        const cdnImg = `${CDN_IMG}/heroes/${slug}.png`;
-
-        let img = banSlot.querySelector('img');
-        if (!img) {
-          img = document.createElement('img');
-          banSlot.appendChild(img);
-        }
-        img.src = localImg;
-        img.onerror = () => { img.onerror = null; img.src = cdnImg; };
-      } else {
-        banSlot.innerHTML = '';
-      }
+      const slot = box.children[i], slug = arr[i]?.slug || '';
+      if ((slot.dataset.slug || '') === slug) continue;
+      slot.dataset.slug = slug;
+      slot.title = arr[i]?.name || slug;
+      slot.classList.remove('fresh');
+      if (!slug) { slot.innerHTML = ''; continue; }
+      void slot.offsetWidth; slot.classList.add('fresh');
+      const img = document.createElement('img');
+      img.onerror = () => { img.onerror = null; img.src = `${CDN_IMG}/heroes/${slug}.png`; };
+      img.src = `${LOCAL_IMG}${slug}_png.png`;
+      slot.replaceChildren(img);
     }
   }
 
-       function connect() {
-         // Используем нативный WebSocket (без SockJS)
-         const wsProtocol = location.protocol === 'https:' ? 'wss' : 'ws';
-         const wsUrl = `${wsProtocol}://${location.host || 'localhost:8080'}/ws`;
+  function connect() {
+    const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host || 'localhost:8080'}/ws`;
+    const client = new StompJs.Client({ brokerURL: wsUrl, reconnectDelay: 3000 });
+    client.onConnect = () => {
+      console.log('[draft] WebSocket подключён:', wsUrl);
+      client.subscribe('/topic/draft', m => {
+        try {
+          S.data = JSON.parse(m.body);
+          if (DEBUG) console.log('[draft] получено:', S.data, 'показывать:', shouldShow());
+          render();
+        } catch (e) { console.error('Ошибка парсинга JSON:', e); }
+      });
+    };
+    client.onWebSocketError = e => console.error('[draft] ошибка WebSocket', wsUrl, e);
+    client.onStompError = f => console.error('[draft] ошибка STOMP', f.headers?.message, f.body);
+    client.activate();
+  }
 
-         const stompClient = new StompJs.Client({
-           brokerURL: wsUrl,
-           reconnectDelay: 3000
-         });
-
-         stompClient.onConnect = () => {
-           console.log('[draft] WebSocket подключён:', wsUrl);
-
-           stompClient.subscribe('/topic/draft', (message) => {
-             try {
-               S.data = JSON.parse(message.body);
-               if (DEBUG) console.log('[draft] получено:', S.data, 'показывать:', shouldShow());
-               render();
-             } catch (e) {
-               console.error("Ошибка парсинга JSON:", e);
-             }
-           });
-         };
-
-         stompClient.onWebSocketError = (e) => console.error('[draft] ошибка WebSocket', wsUrl, e);
-         stompClient.onStompError = (f) => console.error('[draft] ошибка STOMP', f.headers?.message, f.body);
-         stompClient.activate();
-       }
-
-       render();
-       connect();
-     })();
+  window.SueConfig && SueConfig.onChange(c => { S.config = c; render(); });
+  render();
+  connect();
+})();

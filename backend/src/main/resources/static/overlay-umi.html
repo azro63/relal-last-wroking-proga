@@ -409,7 +409,11 @@ const $ = id => document.getElementById(id);
 
 const heroSlug = (n='') => String(n).replace('npc_dota_hero_', '').toLowerCase();
 const itemSlug = id => ITEM_NAMES[+id] || ('item_' + id);
-const itemImg = id => id ? `${CDN_ITEMS}${itemSlug(id)}.png` : '';
+const itemImg = name => {
+  if (!name) return '';
+  const slug = name.startsWith('item_') ? name.slice(5) : name;
+  return `${CDN_ITEMS}${slug}.png`;
+};
 
 const fmtTime = sec => {
   const s = Math.abs(sec | 0);

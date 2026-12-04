@@ -1,134 +1,187 @@
-:root {
-  --bg-blue: #4da6ff;
-  --panel-blue: #2e75ff;
-  --border-blue: #1e60c0;
-  --neon-green: #33ff77;
-  --dark: #000000;
-  --radiant: #00e5ff;
-  --dire: #ff3355;
-  color-scheme: dark;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
-html, body {
-  width: 100%; height: 100%; background: transparent;
-  font-family: "Roboto Condensed", "Segoe UI", sans-serif; overflow: hidden;
-}
-
+/* Draft bar 1920x1080: нижняя плашка 300px, ocean blue + samurai */
 .draft-bar {
-  position: fixed; bottom: 0; left: 0; width: 100%; height: 200px;
-  background: var(--bg-blue); border-top: 4px solid var(--border-blue);
-  display: flex; justify-content: space-between; align-items: stretch;
-  padding: 10px; gap: 10px;
+  position: fixed; left: 0; bottom: 0; width: 100%; height: 300px;
+  display: grid; grid-template-columns: 400px 1fr 270px; gap: 20px; padding: 16px 24px 20px;
+  background: linear-gradient(180deg, rgba(3,11,23,.96), #030b17);
+  border-top: 2px solid var(--line-dim);
+  animation: barIn .6s cubic-bezier(.2,.8,.2,1) both;
 }
+@keyframes barIn { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+.draft-bar::before { content: ""; position: absolute; inset: 0; opacity: .6; pointer-events: none; animation: waves 40s linear infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30' viewBox='0 0 60 30'%3E%3Cg fill='none' stroke='%232fd0ff' stroke-opacity='.08' stroke-width='1.4'%3E%3Ccircle cx='30' cy='30' r='28'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='0' cy='15' r='28'/%3E%3Ccircle cx='60' cy='15' r='28'/%3E%3C/g%3E%3C/svg%3E"); }
+@keyframes waves { to { background-position: 600px 0; } }
+.draft-bar > * { position: relative; }
 
-.team-section {
-  flex: 1; background: var(--panel-blue); border: 2px solid var(--border-blue);
-  border-radius: 12px; display: flex; flex-direction: column; padding: 8px;
-  gap: 8px; position: relative; overflow: hidden;
-}
+/* левая колонка */
+.col-left { display: grid; grid-template-rows: 74px 1fr 74px; gap: 10px; min-height: 0; }
+.team-card { display: flex; flex-direction: row; align-items: center; padding: 0 16px; gap: 14px; transition: box-shadow .25s, border-color .25s; }
+.tlogo { width: 52px; height: 52px; object-fit: contain; flex-shrink: 0; display: none; }
+.tinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.tinfo .team-tag { display: block; width: 100%; }
+.team-card .side { font-size: 14px; letter-spacing: .3em; color: var(--muted); }
+.team-tag { font-size: 30px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; line-height: 1.1; }
+.team-card.active { border-color: #fff; box-shadow: 0 0 26px var(--hot), inset 0 0 22px rgba(0,229,255,.22); animation: turnPulse 1.2s ease-in-out infinite; }
+.team-card.active .side { color: var(--hot); }
+@keyframes turnPulse { 50% { box-shadow: 0 0 42px var(--hot), inset 0 0 32px rgba(0,229,255,.38); } }
 
-.picks-row { display: flex; gap: 8px; width: 100%; flex: 1; justify-content: space-between; }
+.timer-card { padding: 8px 18px; display: flex; flex-direction: column; justify-content: space-between; }
+.meta { display: flex; justify-content: space-between; font-size: 16px; color: var(--muted); letter-spacing: .08em; }
+.meta #draft-score { color: var(--text); font-weight: 700; font-size: 20px; }
+.timer-box { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px; padding: 2px 0; }
+.timer-label { font-size: 14px; letter-spacing: .25em; color: var(--muted); }
+.timer-value { font-size: 48px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.bar { height: 12px; background: rgba(255,255,255,.1); border-radius: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0a7fd6, var(--hot)); border-radius: 6px; transition: width .9s linear; }
+.timer-box.active .timer-value { color: var(--hot); text-shadow: 0 0 16px var(--glow); }
+.timer-box.low .timer-value { color: #ff5a6e; text-shadow: 0 0 18px rgba(255,90,110,.7); animation: blink .5s steps(2) infinite; }
+.timer-box.low .bar i { background: linear-gradient(90deg, #c4182f, #ff5a6e); }
+@keyframes blink { 50% { opacity: .35; } }
+.reserves { display: flex; justify-content: space-between; font-size: 16px; color: var(--muted); letter-spacing: .1em; }
+.reserves b { color: var(--text); font-size: 24px; font-variant-numeric: tabular-nums; margin: 0 6px; }
 
+/* центр */
+.col-main { display: grid; grid-template-rows: 1fr 1fr; gap: 12px; min-height: 0; }
+.row { display: grid; grid-template-columns: 200px 1fr; gap: 14px; padding: 10px 14px; min-height: 0; }
+.bans-row { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 6px; align-content: stretch; }
+.ban-slot { position: relative; overflow: hidden; border-radius: 6px; background: rgba(0,0,0,.45); border: 1px solid var(--line-dim); }
+.ban-slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%) brightness(.55); }
+.ban-slot:not(:empty)::before { content: ""; position: absolute; top: 50%; left: -10%; width: 120%; height: 3px; z-index: 2;
+  background: #ff4466; box-shadow: 0 0 8px #ff4466; transform: rotate(-35deg); }
+.ban-slot.fresh { animation: banHit .5s ease-out; }
+@keyframes banHit { 0% { transform: scale(1.5); opacity: 0; filter: brightness(3); } 100% { transform: none; opacity: 1; filter: none; } }
+
+.picks-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; min-height: 0; }
 .pick-slot {
-  flex: 1; background-color: var(--dark);
-  background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M20 0l17.32 10v20L20 40 2.68 30V10L20 0zm0 2L4.36 11v18L20 38l15.64-9V11L20 2z' fill='%232e75ff' fill-opacity='0.2' fill-rule='evenodd'/%3E%3C/svg%3E");
-  background-size: cover; background-position: center;
-  border-radius: 8px; position: relative; overflow: hidden;
+  position: relative; overflow: hidden; border-radius: 10px; min-height: 0;
+  background-color: rgba(0,0,0,.5); border: 2px solid var(--line-dim);
+  background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M20 0l17.32 10v20L20 40 2.68 30V10L20 0zm0 2L4.36 11v18L20 38l15.64-9V11L20 2z' fill='%232fd0ff' fill-opacity='0.12' fill-rule='evenodd'/%3E%3C/svg%3E");
+  background-size: 40px; background-position: center;
 }
-
+.pick-slot:empty { animation: breathe 3s ease-in-out infinite; }
+@keyframes breathe { 50% { border-color: var(--line); } }
 .pick-slot video, .pick-slot img {
-  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-  object-fit: cover; object-position: center top;
-  transform-origin: center top;
-  animation: heroFadeIn 0.4s ease-out forwards;
-  z-index: 1;
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center top; transform-origin: center top;
+  animation: heroFadeIn .4s ease-out forwards; z-index: 1;
 }
-
+.pick-slot:not(:empty) { border-color: var(--line); box-shadow: 0 0 12px var(--glow); }
 @keyframes heroFadeIn {
   0% { opacity: 0; filter: blur(4px); transform: scale(1.7) translate(-5%, 8%); }
-  100% { opacity: 1; filter: blur(0); transform: scale(1.0); }
+  100% { opacity: 1; filter: blur(0); transform: scale(1); }
 }
+.pick-slot.fresh { animation: pickFlash 1s ease-out; }
+.pick-slot.fresh::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-120%); animation: sweep .9s .15s ease-out forwards; }
+@keyframes pickFlash { 0% { box-shadow: 0 0 0 0 var(--hot); } 30% { box-shadow: 0 0 40px 8px var(--hot); } 100% { box-shadow: 0 0 12px var(--glow); } }
+@keyframes sweep { to { transform: translateX(120%); } }
 
-.bans-row { display: flex; gap: 4px; width: 100%; height: 32px; justify-content: space-between; }
+/* правая колонка: SUE MAJOR + SSAU */
+.col-brand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.col-brand .ssau { width: 92px; height: 92px; object-fit: contain; filter: drop-shadow(0 0 10px var(--glow)); }
+.col-brand .name { font-size: 40px; }
+.col-brand .year { font-size: 24px; }
+.col-brand .uni { margin-top: 8px; font-size: 16px; letter-spacing: .3em; color: var(--muted); padding-left: .3em; }
+/* ===== Раскладка как у Paragon: баны вставлены между пиками ===== */
+.draft-bar { height: 340px; }
+.row { grid-template-columns: 58px 58px 150px 58px 150px 150px 150px 58px 150px; grid-template-rows: 1fr 1fr;
+  gap: 8px 10px; padding: 12px 18px; justify-content: space-evenly; }
+.bans-row, .picks-row { display: contents; }
+.ban-slot, .pick-slot { min-width: 0; min-height: 0; }
+.picks-row .pick-slot { grid-row: 1 / 3; }
+.picks-row .pick-slot:nth-child(1) { grid-column: 3; }
+.picks-row .pick-slot:nth-child(2) { grid-column: 5; }
+.picks-row .pick-slot:nth-child(3) { grid-column: 6; }
+.picks-row .pick-slot:nth-child(4) { grid-column: 7; }
+.picks-row .pick-slot:nth-child(5) { grid-column: 9; }
+/* баны: 1 + 2 перед первым пиком, 2 после первого, 2 перед последним */
+.bans-row .ban-slot:nth-child(1) { grid-column: 1; grid-row: 1 / 3; align-self: center; aspect-ratio: 1; }
+.bans-row .ban-slot:nth-child(2) { grid-column: 2; grid-row: 1; }
+.bans-row .ban-slot:nth-child(3) { grid-column: 2; grid-row: 2; }
+.bans-row .ban-slot:nth-child(4) { grid-column: 4; grid-row: 1; }
+.bans-row .ban-slot:nth-child(5) { grid-column: 4; grid-row: 2; }
+.bans-row .ban-slot:nth-child(6) { grid-column: 8; grid-row: 1; }
+.bans-row .ban-slot:nth-child(7) { grid-column: 8; grid-row: 2; }
+.pick-slot video, .pick-slot img { object-position: center 18%; }
 
-.ban-slot {
-  flex: 1; background-color: var(--dark); border-radius: 4px;
-  position: relative; overflow: hidden;
+/* ===== Анимированный портрет: полный рендер героя приближен до «бюста» ===== */
+.pick-slot { --zoom: 1.8; --zoom-y: 14%; }
+.pick-slot:not(:empty) { background-image: radial-gradient(circle at 50% 28%, rgba(47,208,255,.38), rgba(3,11,23,.95) 72%); }
+.pick-slot .zoom { position: absolute; inset: 0; z-index: 1; transform: scale(var(--zoom)); transform-origin: 50% var(--zoom-y); }
+.pick-slot .zoom video { object-fit: cover; object-position: 50% 0; }
+.pick-slot:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 35%; z-index: 2; pointer-events: none;
+  background: linear-gradient(transparent, rgba(3,11,23,.85)); }
+
+/* ===== Декор и дополнительные анимации ===== */
+.draft-bar {
+  background:
+    radial-gradient(ellipse 55% 140% at 50% 115%, rgba(20,120,200,.40), transparent 70%),
+    linear-gradient(180deg, rgba(3,11,23,.96), #030b17);
+  box-shadow: 0 -6px 30px rgba(0,229,255,.12);
 }
+.draft-bar > * { z-index: 1; }
+.draft-bar::before { z-index: 0; }
 
-.ban-slot img {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; filter: grayscale(100%) brightness(0.5);
+/* верхняя кромка: бегущий световой блик + плывущие искры */
+.draft-bar::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(90deg, transparent 46%, #d8fbff 50%, transparent 54%),
+    radial-gradient(circle, rgba(140,235,255,.9) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(140,235,255,.6) 0 1px, transparent 2px),
+    radial-gradient(circle, rgba(255,255,255,.7) 0 1px, transparent 2px);
+  background-size: 300% 2px, 180px 260px, 240px 260px, 310px 260px;
+  background-position: 100% 0, 20px 0, 90px 0, 160px 0;
+  background-repeat: no-repeat, repeat, repeat, repeat;
+  animation: edgeStreak 5s linear infinite, sparks 9s linear infinite;
 }
+@keyframes edgeStreak { to { background-position-x: 0%, 20px, 90px, 160px; } }
+@keyframes sparks { from { background-position-y: 0, 0, 0, 0; } to { background-position-y: 0, -260px, -260px, -260px; } }
 
-.ban-slot:not(:empty)::before {
-  content: '✖'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  color: #ff3333; font-size: 14px; z-index: 2; text-shadow: 0 0 4px #000;
-}
+/* поочерёдное появление колонок */
+.col-left, .col-main, .col-brand { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.col-main { animation-delay: .12s; }
+.col-brand { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
 
-/* --- ЦЕНТРАЛЬНЫЙ БЛОК --- */
-.center-section {
-  width: 420px;
-  background: var(--dark);
-  border: 2px solid var(--border-blue);
-  border-radius: 12px; display: flex; flex-direction: column; padding: 10px;
-  gap: 8px; position: relative; align-items: center;
-}
+/* активная команда: пульс + бегущий блик */
+.team-card.active { background-image: linear-gradient(100deg, transparent 38%, rgba(47,208,255,.28) 50%, transparent 62%); background-size: 250% 100%;
+  animation: turnPulse 1.2s ease-in-out infinite, shineMove 2.6s linear infinite; }
+@keyframes shineMove { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 
-.tournament-stage {
-  width: 100%; text-align: center; font-size: 13px; font-weight: 900;
-  text-transform: uppercase; letter-spacing: 0.2em; color: var(--bg-blue);
-  background: transparent;
-  border: none; /* Убрана обводка и подчеркивание */
-  padding: 3px 10px;
-}
+/* полоска времени хода: бегущая «ёлочка» */
+.timer-box.active .bar i { background-image: repeating-linear-gradient(115deg, rgba(255,255,255,.28) 0 8px, transparent 8px 16px), linear-gradient(90deg, #0a7fd6, var(--hot));
+  background-size: 32px 100%, 100% 100%; animation: stripes 1s linear infinite; }
+@keyframes stripes { to { background-position: 32px 0, 0 0; } }
+.timer-box.low { animation: shake .4s linear infinite; }
+@keyframes shake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 
-.turn-arrow { display: none; }
+/* пустые слоты: сот-узор медленно плывёт */
+.pick-slot:empty { animation: breathe 3s ease-in-out infinite, hexDrift 12s linear infinite; }
+@keyframes hexDrift { to { background-position: 40px 40px; } }
 
-.matchup-row {
-  display: flex; align-items: center; justify-content: space-between;
-  width: 100%; height: 50px; gap: 10px;
-}
+/* выбранный герой: вспышка, затем спокойное «дыхание» рамки */
+.pick-slot.fresh { animation: pickFlash 1s ease-out, idleGlow 4s 1s ease-in-out infinite; }
+@keyframes idleGlow { 50% { box-shadow: 0 0 22px var(--hot), inset 0 0 14px rgba(47,208,255,.25); border-color: var(--hot); } }
+/* кольцо-волна при пике */
+.pick-slot.fresh .zoom { animation: zoomSettle 1.1s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes zoomSettle { from { filter: brightness(2.2) saturate(1.6); } to { filter: none; } }
 
-.team-tag {
-  flex: 1; min-width: 0; font-size: 20px; font-weight: 900;
-  white-space: nowrap; overflow: hidden; text-transform: uppercase;
-  text-align: center; line-height: 50px;
-  color: #fff;
-}
+/* бан: черта «прорубается» */
+.ban-slot.fresh::before { animation: slash .35s .15s ease-out both; }
+@keyframes slash { from { width: 0; opacity: 0; } to { width: 120%; opacity: 1; } }
+.ban-slot.fresh::after { content: ""; position: absolute; inset: 0; z-index: 3; background: rgba(255,68,102,.55); animation: banFlash .6s ease-out forwards; pointer-events: none; }
+@keyframes banFlash { to { opacity: 0; } }
 
-.series-info {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: transparent;
-  border: none; /* Убрана обводка */
-  padding: 4px 14px; border-radius: 6px; min-width: 70px;
-}
+/* бренд: переливающееся название, мерцающий кандзи, парящий логотип */
+.col-brand .name { background: linear-gradient(100deg, #e8f8ff 38%, #2fd0ff 50%, #e8f8ff 62%); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; animation: shimmer 4s linear infinite; }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.col-brand .kanji { animation: kanjiGlow 3s ease-in-out infinite; }
+@keyframes kanjiGlow { 50% { text-shadow: 0 0 14px var(--hot), 0 0 28px var(--glow); opacity: .75; } }
+.col-brand .ssau { animation: floaty 5s ease-in-out infinite; }
+@keyframes floaty { 50% { transform: translateY(-5px); } }
 
-.series-format { font-size: 9px; color: #aaa; text-transform: uppercase; }
-.series-score { font-size: 20px; font-weight: 900; color: #fff; line-height: 1; }
+/* рамки: уголки слегка «дышат» */
+.draft-bar .frame::before, .draft-bar .frame::after { animation: bracket 3.2s ease-in-out infinite; }
+@keyframes bracket { 50% { width: 34px; height: 34px; opacity: .85; } }
 
-.timers-row {
-  display: flex; align-items: stretch; justify-content: space-between;
-  width: 100%; height: 60px; gap: 8px;
-}
-
-.timer-box {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: transparent;
-  border: none; /* Убрана обводка */
-  border-radius: 8px;
-}
-
-.timer-label { font-size: 11px; color: #fff; font-weight: 700; text-transform: uppercase; margin-bottom: 2px; }
-.timer-value { font-size: 24px; font-weight: 900; color: #fff; line-height: 1; font-variant-numeric: tabular-nums; }
-
-#timer-box-left .timer-label, #timer-box-left .timer-value { color: var(--bg-blue); }
-
-/* Активное состояние оставил в виде свечения, чтобы было видно чей ход */
-.timer-box.active { box-shadow: inset 0 0 15px rgba(77, 166, 255, 0.3); }
-
-#timer-box-left.active .timer-value {
-  color: var(--bg-blue);
-}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

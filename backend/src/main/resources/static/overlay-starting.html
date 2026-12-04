@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SUE Major 2026 — Starting</title>
+<link rel="stylesheet" href="sue-theme.css">
+<style>
+  body {
+    background:
+      radial-gradient(ellipse 70% 50% at 30% 20%, rgba(20,110,190,.35), transparent 70%),
+      linear-gradient(rgba(47,208,255,.05) 1px, transparent 1px) 0 0 / 48px 48px,
+      linear-gradient(90deg, rgba(47,208,255,.05) 1px, transparent 1px) 0 0 / 48px 48px,
+      linear-gradient(175deg, #030b17 0%, #061a33 60%, #0a2a4d 100%);
+  }
+  .waves { position: absolute; left: 0; right: 0; bottom: 0; height: 260px; opacity: .9;
+    -webkit-mask-image: linear-gradient(transparent, #000 70%); mask-image: linear-gradient(transparent, #000 70%); }
+  .stage { position: absolute; inset: 30px; display: grid; gap: 28px;
+    grid-template-columns: 440px 1fr 400px; grid-template-rows: 210px 1fr;
+    grid-template-areas: "logo timer brand" "main main art"; }
+
+  .logo  { grid-area: logo; }
+  .timer { grid-area: timer; display: flex; align-items: center; justify-content: center; gap: 44px; }
+  .brandbox { grid-area: brand; }
+  .main  { grid-area: main; padding: 26px 30px; display: flex; flex-direction: column; gap: 22px; }
+  .art   { grid-area: art; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+
+  .logo, .brandbox { display: flex; align-items: center; justify-content: center; }
+  .timer .label { font-size: 64px; font-weight: 600; letter-spacing: .04em; }
+  .timer .clock { font-size: 150px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 0 28px var(--glow); }
+
+  .head { display: flex; align-items: center; gap: 18px; font-size: 30px; font-weight: 600; letter-spacing: .08em; }
+  .head .pill { background: linear-gradient(180deg, #19c8ff, #0a7fd6); color: #031526; padding: 6px 22px; border-radius: 10px; box-shadow: 0 0 16px var(--glow); }
+  .head .rule { flex: 1; height: 2px; background: linear-gradient(90deg, var(--line), transparent); }
+
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+  .card { display: grid; grid-template-columns: 1fr 190px 1fr; align-items: center; justify-items: center;
+    padding: 26px 18px 22px; min-height: 300px; overflow: hidden; }
+  .card .vs { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 230px; font-weight: 700; color: rgba(47,208,255,.05); pointer-events: none; }
+  .cards.dense .card { min-height: 0; padding: 14px 12px; }
+  .cards.dense .badge { width: 90px; height: 90px; font-size: 34px; }
+  .cards.dense .vs { font-size: 140px; }
+  .cards.dense .team .tname { font-size: 22px; }
+  .team { display: flex; flex-direction: column; align-items: center; gap: 14px; position: relative; max-width: 100%; }
+  .badge { width: 140px; height: 140px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+    border: 3px solid var(--line-dim); background: radial-gradient(circle at 35% 30%, #12476f, #082a47); font-size: 50px; font-weight: 700; color: var(--hot); }
+  .badge img { width: 100%; height: 100%; object-fit: contain; }
+  .team .tname { font-size: 28px; font-weight: 600; text-transform: uppercase; text-align: center; white-space: nowrap; }
+  .mid { display: flex; flex-direction: column; align-items: center; gap: 22px; position: relative; }
+  .chip { background: #e8f8ff; color: #04223d; font-weight: 700; border-radius: 8px; padding: 2px 20px; }
+  .chip.time { font-size: 38px; }
+  .chip.fmt  { font-size: 30px; }
+
+  /* the one moving element: katana with wave ring */
+  .art svg { width: 100%; height: 100%; }
+  .ring { transform-origin: 200px 330px; animation: spin 90s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+</style>
+</head>
+<body>
+<div class="waves seigaiha"></div>
+
+<div class="stage">
+  <div class="frame logo">
+    <div class="brand"><div class="kanji">侍</div><div class="name">SUE MAJOR</div><div class="year">2026</div></div>
+  </div>
+
+  <div class="frame timer">
+    <div class="label" id="label">НАЧНЁМ ЧЕРЕЗ</div>
+    <div class="clock" id="clock">00:00</div>
+  </div>
+
+  <!-- место под логотип организатора / спонсора -->
+  <div class="frame brandbox">
+    <div class="brand"><div class="name" style="font-size:44px">SUE</div><div class="year" style="font-size:22px">SAMARA</div></div>
+  </div>
+
+  <div class="frame main">
+    <div class="head"><span class="pill" id="stage">GROUP STAGE</span><span class="rule"></span></div>
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <div class="frame art">
+    <svg viewBox="0 0 400 640" aria-hidden="true">
+      <defs>
+        <linearGradient id="blade" x1="0" x2="1"><stop offset="0" stop-color="#7fdcff"/><stop offset=".5" stop-color="#e8f8ff"/><stop offset="1" stop-color="#2a89c4"/></linearGradient>
+      </defs>
+      <g class="ring" fill="none" stroke="#2fd0ff" stroke-opacity=".5">
+        <circle cx="200" cy="330" r="170" stroke-width="3"/>
+        <circle cx="200" cy="330" r="140" stroke-width="1.5" stroke-dasharray="6 10"/>
+        <circle cx="200" cy="330" r="110" stroke-width="1"/>
+      </g>
+      <g transform="rotate(14 200 330)">
+        <polygon points="196,40 204,40 210,420 190,420" fill="url(#blade)"/>
+        <rect x="150" y="420" width="100" height="14" rx="7" fill="#0a7fd6" stroke="#2fd0ff" stroke-width="2"/>
+        <rect x="186" y="434" width="28" height="130" rx="6" fill="#082a47" stroke="#2fd0ff" stroke-width="2"/>
+        <g stroke="#2fd0ff" stroke-opacity=".6"><line x1="186" y1="456" x2="214" y2="474"/><line x1="186" y1="486" x2="214" y2="504"/><line x1="186" y1="516" x2="214" y2="534"/></g>
+      </g>
+    </svg>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<script src="sue-config.js"></script>
+<script>
+// Все данные (этап, матчи, логотипы, время старта, цвет) задаются на странице admin.html.
+// Для проверки без админки: ?m=25 запускает таймер на 25 минут.
+const q = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const badge = t => t.logo ? `<img src="${esc(t.logo)}" alt="">` : esc((String(t.name || '').match(/\b\w/g) || []).slice(0, 2).join('').toUpperCase());
+let target = null;
+
+SueConfig.onChange(c => {
+  $('stage').textContent = c.stage;
+  $('cards').className = 'cards' + (c.matches.length > 4 ? ' dense' : '');
+  $('cards').innerHTML = c.matches.map(m => `
+    <div class="frame card">
+      <div class="vs">VS</div>
+      <div class="team"><div class="badge">${badge(m.a)}</div><div class="tname">${esc(m.a.name)}</div></div>
+      <div class="mid"><div class="chip time">${esc(m.time)}</div><div class="chip fmt">${esc(m.format)}</div></div>
+      <div class="team"><div class="badge">${badge(m.b)}</div><div class="tname">${esc(m.b.name)}</div></div>
+    </div>`).join('');
+  target = q.get('m') ? Date.now() + Number(q.get('m')) * 60000 : (c.startAt ? new Date(c.startAt).getTime() : null);
+  $('label').textContent = 'НАЧНЁМ ЧЕРЕЗ'; $('clock').style.display = '';
+  tick();
+});
+
+function tick() {
+  if (target == null || isNaN(target)) { $('clock').textContent = '--:--'; return; }
+  const s = Math.max(0, Math.round((target - Date.now()) / 1000));
+  if (s === 0) { $('label').textContent = 'ПОЕХАЛИ!'; $('clock').style.display = 'none'; return; }
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60, p = n => String(n).padStart(2, '0');
+  $('clock').textContent = (h ? h + ':' + p(m) : p(m)) + ':' + p(sec);
+}
+setInterval(tick, 500);
+</script>
+</body>
+</html>

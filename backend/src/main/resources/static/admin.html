@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUE Major 2026 — панель управления</title>
+<style>
+  :root { --bg:#061a33; --card:#0a2742; --line:#1b6a9c; --acc:#2fd0ff; --text:#e8f8ff; --muted:#7fb8d6; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; padding:14px 28px; background:#04101f; border-bottom:2px solid var(--line); }
+  h1 { margin:0; font-size:20px; }
+  #status { color:var(--muted); font-size:14px; }
+  main { max-width:1100px; margin:0 auto; padding:24px 28px 80px; display:grid; gap:20px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  h2 { margin:0 0 14px; font-size:17px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input[type=text], input[type=datetime-local], select { width:100%; padding:8px 10px; background:#04101f; border:1px solid var(--line); border-radius:8px; color:var(--text); font:inherit; }
+  input[type=color] { width:56px; height:38px; padding:2px; background:#04101f; border:1px solid var(--line); border-radius:8px; }
+  button { padding:8px 14px; background:#0e4a73; border:1px solid var(--line); border-radius:8px; color:var(--text); font:inherit; cursor:pointer; }
+  button:hover { background:#14649a; }
+  button.on { background:var(--acc); color:#031526; border-color:var(--acc); }
+  button.danger:hover { background:#8a2438; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  .row > div { flex:1; min-width:160px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .team { background:#071d36; border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:10px; }
+  .team h3 { margin:0; font-size:15px; color:var(--acc); }
+  .logo { display:flex; align-items:center; gap:10px; }
+  .logo .pv { width:56px; height:56px; border-radius:50%; background:#04101f; border:1px solid var(--line); display:grid; place-items:center; overflow:hidden; font-size:11px; color:var(--muted); flex-shrink:0; }
+  .logo .pv img { width:100%; height:100%; object-fit:contain; }
+  .score { display:flex; align-items:center; gap:10px; }
+  .score b { font-size:28px; min-width:32px; text-align:center; }
+  .match { display:grid; grid-template-columns:90px 80px 1fr 1fr auto; gap:12px; align-items:start; padding:12px 0; border-top:1px solid #12466b; }
+  .match:first-of-type { border-top:0; }
+  .links a { color:var(--acc); }
+  .links div { padding:4px 0; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:13px; margin-top:8px; }
+  @media (max-width:800px) { .grid2 { grid-template-columns:1fr; } .match { grid-template-columns:1fr 1fr; } }
+  #toast { position:fixed; right:24px; bottom:24px; max-width:480px; padding:12px 18px; border-radius:10px; background:#0e4a73; border:1px solid var(--acc); opacity:0; transform:translateY(10px); transition:.25s; pointer-events:none; z-index:10; }
+  #toast.show { opacity:1; transform:none; }
+  #toast.err { background:#7a1f33; border-color:#ff5a78; }
+  .win { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .wcard { background:#071d36; border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; align-content:start; }
+  .wcard h3 { margin:0; font-size:15px; color:var(--acc); }
+  .wcard .u { font-size:12px; color:var(--muted); word-break:break-all; }
+  .pv16 { position:relative; width:100%; aspect-ratio:16/9; background:#02070f; border-radius:8px; overflow:hidden; }
+  .pv16 iframe { position:absolute; top:0; left:0; width:1920px; height:1080px; border:0; transform-origin:0 0; }
+  @media (max-width:900px) { .win { grid-template-columns:1fr; } }
+</style>
+<script src="sue-config.js"></script>
+</head>
+<body>
+<header><h1>SUE Major 2026 — панель управления</h1><span id="status">загрузка…</span></header>
+<div id="toast"></div>
+<main>
+  <section>
+    <h2>Окна для OBS (Browser Source 1920×1080)</h2>
+    <div class="win" id="windows"></div>
+    <div class="hint">Окно драфта видно только во время пиков и банов, а оверлей игры во время матча, поэтому в превью они могут быть пустыми. Для OBS копируй адрес кнопкой.</div>
+  </section>
+  <section>
+    <h2>Общее</h2>
+    <div class="row">
+      <div style="flex:3"><label>Этап турнира (показывается на заставке и в драфте)</label><input type="text" id="stage"></div>
+      <div style="flex:0 0 auto"><label>Цвет акцента</label><input type="color" id="accent"></div>
+    </div>
+    <div class="chips" id="stagePresets"></div>
+    <div class="row" style="margin-top:16px">
+      <div><label>Заставка: время старта</label><input type="datetime-local" id="startAt"></div>
+      <div style="flex:0 0 auto"><div class="chips" id="startQuick" style="margin:0"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Драфт и серия</h2>
+    <div class="row" style="margin-bottom:14px">
+      <div style="max-width:220px"><label>Формат серии</label>
+        <select id="bestOf"><option value="1">BO1</option><option value="2">BO2</option><option value="3">BO3</option><option value="5">BO5</option></select></div>
+      <div style="flex:0 0 auto"><button id="swap">⇄ Поменять стороны</button></div>
+    </div>
+    <div class="grid2" id="teams"></div>
+  </section>
+
+  <section>
+    <h2>Расписание на заставке</h2>
+    <div id="matches"></div>
+    <button id="addMatch" style="margin-top:12px">+ Добавить матч</button>
+    <div class="hint">До 4 карточек выглядят крупно, при 5–6 карточки автоматически уменьшаются.</div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const PRESETS = ['Групповая стадия', 'Плей-офф', 'Верхняя сетка', 'Нижняя сетка', 'Полуфинал', 'Гранд-финал'];
+const blank = () => ({ time: '', format: 'BO3', a: { name: '', logo: '' }, b: { name: '', logo: '' } });
+let cfg, timer;
+
+let toastTimer;
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = (err ? 'err ' : '') + 'show';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), err ? 6000 : 1800);
+}
+
+function save() {
+  clearTimeout(timer);
+  $('status').textContent = 'сохраняю…';
+  timer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+      if (r.ok) { $('status').textContent = 'сохранено в ' + new Date().toLocaleTimeString(); toast('Сохранено ✓'); }
+      else {
+        const t = (await r.text()).replace(/\s+/g, ' ').slice(0, 220);
+        $('status').textContent = 'ошибка сервера ' + r.status;
+        toast('Не сохранено: ' + r.status + ' ' + t, true); console.error('save failed', r.status, t);
+      }
+    } catch (e) { $('status').textContent = 'нет связи с сервером'; toast('Нет связи с сервером', true); }
+  }, 350);
+}
+
+function toLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// Картинка → 200×200 webp (data-URL), чтобы конфиг оставался лёгким
+function resizeLogo(file) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const s = 200, c = document.createElement('canvas'); c.width = c.height = s;
+      const k = Math.min(s / img.width, s / img.height), w = img.width * k, h = img.height * k;
+      c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL('image/webp', .9));
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// Редактор команды: название + логотип
+function teamEditor(t, title) {
+  const el = document.createElement('div');
+  el.className = 'team';
+  el.innerHTML = `${title ? `<h3>${title}</h3>` : ''}
+    <div><label>Название</label><input type="text" class="n"></div>
+    <div class="logo"><div class="pv"></div>
+      <button class="up">Загрузить логотип</button><button class="clr danger">Убрать</button>
+      <input type="file" accept="image/*" hidden></div>`;
+  const name = el.querySelector('.n'), pv = el.querySelector('.pv'), file = el.querySelector('input[type=file]');
+  name.value = t.name || '';
+  const paint = () => { pv.innerHTML = t.logo ? `<img src="${t.logo}" alt="">` : 'нет'; };
+  paint();
+  name.oninput = () => { t.name = name.value; save(); };
+  el.querySelector('.up').onclick = () => file.click();
+  el.querySelector('.clr').onclick = () => { t.logo = ''; paint(); save(); };
+  file.onchange = async () => { if (file.files[0]) { t.logo = await resizeLogo(file.files[0]); paint(); save(); } file.value = ''; };
+  return el;
+}
+
+function renderStatic() {
+  $('stage').value = cfg.stage;
+  $('accent').value = cfg.accent;
+  $('startAt').value = toLocalInput(cfg.startAt);
+  $('bestOf').value = String(cfg.series.bestOf);
+
+  $('stagePresets').innerHTML = '';
+  PRESETS.forEach(p => {
+    const b = document.createElement('button'); b.textContent = p; if (cfg.stage === p) b.className = 'on';
+    b.onclick = () => { cfg.stage = p; renderStatic(); save(); };
+    $('stagePresets').appendChild(b);
+  });
+
+  $('startQuick').innerHTML = '';
+  [5, 10, 15, 30].forEach(m => {
+    const b = document.createElement('button'); b.textContent = `через ${m} мин`;
+    b.onclick = () => { cfg.startAt = new Date(Date.now() + m * 60000).toISOString(); renderStatic(); save(); };
+    $('startQuick').appendChild(b);
+  });
+  const clr = document.createElement('button'); clr.textContent = 'Сбросить'; clr.className = 'danger';
+  clr.onclick = () => { if (!confirm('Сбросить время старта?')) return; cfg.startAt = ''; renderStatic(); save(); };
+  $('startQuick').appendChild(clr);
+}
+
+function renderTeams() {
+  const box = $('teams'); box.innerHTML = '';
+  [['radiant', 'Radiant (левая сторона)', 'radiantWins'], ['dire', 'Dire (правая сторона)', 'direWins']].forEach(([key, title, wins]) => {
+    const ed = teamEditor(cfg[key], title);
+    const sc = document.createElement('div');
+    sc.className = 'score';
+    sc.innerHTML = `<label style="margin:0">Счёт серии</label><button class="m">−</button><b>${cfg.series[wins]}</b><button class="p">+</button>`;
+    sc.querySelector('.m').onclick = () => { cfg.series[wins] = Math.max(0, cfg.series[wins] - 1); renderTeams(); save(); };
+    sc.querySelector('.p').onclick = () => { cfg.series[wins]++; renderTeams(); save(); };
+    ed.appendChild(sc);
+    box.appendChild(ed);
+  });
+}
+
+function renderMatches() {
+  const box = $('matches'); box.innerHTML = '';
+  cfg.matches.forEach((m, i) => {
+    const row = document.createElement('div'); row.className = 'match';
+    row.innerHTML = `<div><label>Время</label><input type="text" class="t" placeholder="14:00"></div>
+      <div><label>Формат</label><input type="text" class="f" placeholder="BO3"></div><span class="a"></span><span class="b"></span>
+      <div style="padding-top:20px"><button class="danger x">Удалить</button></div>`;
+    const t = row.querySelector('.t'), f = row.querySelector('.f');
+    t.value = m.time; f.value = m.format;
+    t.oninput = () => { m.time = t.value; save(); };
+    f.oninput = () => { m.format = f.value; save(); };
+    row.querySelector('.a').replaceWith(teamEditor(m.a, 'Команда 1'));
+    row.querySelector('.b').replaceWith(teamEditor(m.b, 'Команда 2'));
+    row.querySelector('.x').onclick = () => { if (!confirm('Удалить матч ' + (m.a.name || '?') + ' — ' + (m.b.name || '?') + '?')) return; cfg.matches.splice(i, 1); renderMatches(); save(); };
+    box.appendChild(row);
+  });
+}
+
+const PAGES = [
+  ['overlay-starting.html', 'Заставка «Начнём через…»', 'До начала трансляции'],
+  ['overlay-draft.html', 'Окно драфта', 'Пики и баны, вне драфта скрыто'],
+  ['overlay.html', 'Оверлей игры', 'Скоринг во время матча'],
+];
+function renderWindows() {
+  const box = $('windows'); box.innerHTML = '';
+  PAGES.forEach(([p, title, desc]) => {
+    const url = location.origin + '/' + p;
+    const d = document.createElement('div'); d.className = 'wcard';
+    d.innerHTML = `<h3>${title}</h3><div class="hint" style="margin:0">${desc}</div><div class="u">${url}</div>
+      <div class="chips" style="margin:0"><button class="o">Открыть</button><button class="c">Копировать</button><button class="v">Превью</button></div><div class="pvbox"></div>`;
+    d.querySelector('.o').onclick = () => window.open(url, '_blank');
+    d.querySelector('.c').onclick = e => { navigator.clipboard?.writeText(url); e.target.textContent = 'Скопировано ✓'; setTimeout(() => e.target.textContent = 'Копировать', 1200); };
+    d.querySelector('.v').onclick = e => {
+      const pv = d.querySelector('.pvbox');
+      if (pv.firstChild) { pv.innerHTML = ''; e.target.textContent = 'Превью'; return; }
+      pv.innerHTML = `<div class="pv16"><iframe src="${url}" loading="lazy"></iframe></div>`;
+      const w = pv.querySelector('.pv16'); pv.querySelector('iframe').style.transform = `scale(${w.clientWidth / 1920})`;
+      e.target.textContent = 'Скрыть превью';
+    };
+    box.appendChild(d);
+  });
+}
+
+$('stage').oninput = e => { cfg.stage = e.target.value; save(); };
+$('accent').oninput = e => { cfg.accent = e.target.value; save(); };
+$('startAt').onchange = e => { cfg.startAt = e.target.value ? new Date(e.target.value).toISOString() : ''; save(); };
+$('bestOf').onchange = e => { cfg.series.bestOf = Number(e.target.value); save(); };
+$('swap').onclick = () => {
+  if (!confirm('Поменять стороны Radiant и Dire местами (вместе со счётом)?')) return;
+  [cfg.radiant, cfg.dire] = [cfg.dire, cfg.radiant];
+  [cfg.series.radiantWins, cfg.series.direWins] = [cfg.series.direWins, cfg.series.radiantWins];
+  renderTeams(); save();
+};
+$('addMatch').onclick = () => { cfg.matches.push(blank()); renderMatches(); save(); };
+
+SueConfig.load().then(c => {
+  cfg = JSON.parse(JSON.stringify(c));
+  renderStatic(); renderTeams(); renderMatches(); renderWindows();
+  $('status').textContent = 'подключено';
+});
+</script>
+</body>
+</html>

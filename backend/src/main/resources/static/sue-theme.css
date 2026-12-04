@@ -1,0 +1,40 @@
+/* SUE Major 2026 — shared theme (ocean blue + samurai frames) */
+:root {
+  --ink: #04101f;
+  --panel: rgba(5, 22, 44, .88);
+  --line: #2fd0ff;
+  --line-dim: #1b6a9c;
+  --glow: rgba(0, 229, 255, .28);
+  --text: #e8f8ff;
+  --muted: #7fb8d6;
+  --hot: #00e5ff;
+  --font: "Oswald", "Bebas Neue", "Roboto Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: transparent; font-family: var(--font); color: var(--text); }
+
+/* Framed panel with samurai-style corner brackets */
+.frame {
+  position: relative;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 0 18px var(--glow), inset 0 0 26px rgba(0, 229, 255, .07);
+}
+.frame::before, .frame::after {
+  content: ""; position: absolute; width: 26px; height: 26px; pointer-events: none;
+  border: 3px solid var(--hot);
+}
+.frame::before { top: -5px; left: -5px; border-right: 0; border-bottom: 0; border-radius: 14px 0 0 0; }
+.frame::after  { bottom: -5px; right: -5px; border-left: 0; border-top: 0; border-radius: 0 0 14px 0; }
+
+/* Seigaiha (wave) pattern */
+.seigaiha {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30' viewBox='0 0 60 30'%3E%3Cg fill='none' stroke='%232fd0ff' stroke-opacity='.16' stroke-width='1.4'%3E%3Ccircle cx='30' cy='30' r='28'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='30' cy='30' r='12'/%3E%3Ccircle cx='0' cy='15' r='28'/%3E%3Ccircle cx='0' cy='15' r='20'/%3E%3Ccircle cx='0' cy='15' r='12'/%3E%3Ccircle cx='60' cy='15' r='28'/%3E%3Ccircle cx='60' cy='15' r='20'/%3E%3Ccircle cx='60' cy='15' r='12'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Brand block (reused in both overlays) */
+.brand { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1; }
+.brand .kanji { font-size: 22px; color: var(--hot); letter-spacing: .4em; margin-bottom: 6px; }
+.brand .name  { font-size: 54px; font-weight: 700; letter-spacing: .06em; }
+.brand .year  { font-size: 30px; font-weight: 500; color: var(--hot); letter-spacing: .5em; margin-top: 6px; padding-left: .5em; }

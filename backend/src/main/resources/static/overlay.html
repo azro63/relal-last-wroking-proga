@@ -2,381 +2,191 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Dota 2 Top Overlay</title>
+<title>SUE Major 2026 — Game Overlay</title>
+<link rel="stylesheet" href="sue-theme.css">
 <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
 <style>
-  :root{
-    --radiant-accent: #7de8cf;
-    --dire-accent: #ff6b6b;
-    --bg-dark: #121820;
-    --bg-panel: #1b242e;
-    --text-main: #f0f4f8;
-    --text-muted: #8899a6;
-    --hp: #3ddc97;
-    --mana: #3282cd;
-  }
-  *{box-sizing:border-box}
-  html,body{
-    margin:0;padding:0;width:1920px;height:1080px;
-    background:transparent;overflow:hidden;
-    font-family:"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    color:var(--text-main);
-    user-select:none;
-  }
+  :root { --rad: var(--hot); --dire: #ff5a6e; --hp: #3ddc97; --mp: #3282cd; --gold: #ffd15c; }
+  body { user-select: none; pointer-events: none; }
 
-  #top-bar-container {
-    position: absolute; top: 20px; left: 50%;
-    transform: translateX(-50%);
-    display: flex; align-items: center;
-    filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6));
-    transition: opacity 0.4s;
-  }
-  #top-bar-container.stale { opacity: 0; }
+  #top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: stretch;
+    transition: opacity .4s, transform .6s cubic-bezier(.2,.8,.2,1); }
+  #top.stale { opacity: 0; transform: translateX(-50%) translateY(-40px); }
+  .side { display: flex; gap: 8px; padding: 6px 8px; align-items: center; background: var(--panel); border: 2px solid var(--line-dim); border-radius: 12px; box-shadow: 0 0 14px var(--glow); }
+  .side.radiant { border-bottom-color: var(--rad); }
+  .side.dire { border-bottom-color: var(--dire); }
+  .team { width: 88px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .logo { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font-size: 19px; font-weight: 700; color: var(--hot); background: radial-gradient(circle at 35% 30%, #12476f, #082a47); border: 2px solid var(--line-dim); }
+  .logo img { width: 100%; height: 100%; object-fit: contain; }
+  .nw { display: flex; align-items: center; gap: 4px; font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .radiant .nw { color: var(--rad); } .dire .nw { color: var(--dire); }
+  .coin { display: inline-block; width: 15px; height: 15px; border-radius: 50%; flex-shrink: 0;
+    background: radial-gradient(circle at 35% 30%, #fff3b8, #e6a823 70%); box-shadow: inset 0 0 0 2px #a86d0a; }
 
-  .picks-container { display: flex; gap: 4px; height: 42px; }
-  .picks-container.radiant {
-    background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(20,30,40,0.8) 100%);
-    padding: 4px 4px 4px 12px;
-    clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%);
-    border-left: 2px solid var(--radiant-accent);
-  }
-  .picks-container.dire {
-    background: linear-gradient(270deg, rgba(0,0,0,0) 0%, rgba(20,30,40,0.8) 100%);
-    padding: 4px 12px 4px 4px;
-    clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 100%, 0 100%);
-    border-right: 2px solid var(--dire-accent);
-  }
-  .pick-hero {
-    width: 56px; height: 34px; background: #000;
-    border-radius: 2px; overflow: hidden; position: relative;
-    border: 1px solid rgba(255,255,255,0.15);
-  }
-  .pick-hero img { width: 100%; height: 100%; object-fit: cover; }
-  .pick-hero.empty { opacity: 0.3; background: #222; }
-  .pick-hero.dead { filter: grayscale(1) brightness(0.5); }
+  .heroes { display: flex; gap: 5px; }
+  .h { width: 96px; }
+  .pt { position: relative; height: 54px; border-radius: 5px 5px 0 0; overflow: hidden; background: #000; border: 2px solid transparent; border-bottom: 0; }
+  .radiant .pt { border-top-color: var(--rad); } .dire .pt { border-top-color: var(--dire); }
+  .pt img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter .4s; }
+  .lvl { position: absolute; left: 3px; bottom: 2px; font-size: 13px; font-weight: 700; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+  .rs { position: absolute; inset: 0; display: none; place-items: center; font-size: 26px; font-weight: 700; color: #ff7b8c; background: rgba(0,0,0,.45); }
+  .h.dead img { filter: grayscale(1) brightness(.45); } .h.dead .rs { display: grid; }
+  .h.focus .pt { border-color: #fff; box-shadow: 0 0 14px var(--hot); }
+  .bar { height: 6px; background: rgba(255,255,255,.14); } .bar.mp { height: 4px; }
+  .bar i { display: block; height: 100%; width: 0; transition: width .3s; }
+  .bar.hp i { background: var(--hp); } .bar.mp i { background: var(--mp); }
 
-  .center-panel {
-    background: #151d26; height: 56px;
-    display: flex; align-items: center; padding: 0 10px;
-    border-bottom: 3px solid #2a384a;
-    border-top: 1px solid #33475e;
-  }
-  .score-team { font-size: 26px; font-weight: 700; width: 40px; text-align: center; }
-  .score-team.radiant { color: var(--radiant-accent); }
-  .score-team.dire { color: var(--dire-accent); }
-  .mid-divider {
-    display: flex; flex-direction: column; align-items: center;
-    margin: 0 12px; width: 80px;
-  }
-  .timer-row {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 18px; font-weight: 600; color: #fff; line-height: 1;
-  }
-  .day-icon { font-size: 14px; color: #ffe9a8; }
-  .night .day-icon { color: #8fb5ff; }
-  .econ-row {
-    font-size: 11px; color: var(--text-muted);
-    margin-top: 4px; display: flex; justify-content: center; gap: 6px;
-  }
-  #econ-bar {
-    width: 100%; height: 3px; background: rgba(255,255,255,0.1);
-    margin-top: 4px; display: flex; border-radius: 2px; overflow: hidden;
-  }
-  #econ-bar .r-fill { height: 100%; background: var(--radiant-accent); transition: width 0.3s; }
-  #econ-bar .d-fill { height: 100%; background: var(--dire-accent); transition: width 0.3s; }
-
-  #player-panel {
-    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-    display: flex; align-items: stretch; width: 900px; height: 150px;
-    background: linear-gradient(180deg, rgba(18,24,32,0.85) 0%, rgba(10,14,20,0.95) 100%);
-    border: 1px solid rgba(255,255,255,0.1); border-radius: 4px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.5); overflow: hidden;
-    opacity: 0; transition: opacity 0.4s;
-  }
-  #player-panel.visible { opacity: 1; }
-  .player-hero-block { display: flex; flex: 1; padding: 12px 20px; gap: 20px; }
-  .hero-portrait {
-    width: 110px; height: 110px; border-radius: 4px;
-    border: 2px solid var(--radiant-accent); overflow: hidden;
-    position: relative; box-shadow: 0 0 10px rgba(125, 232, 207, 0.3);
-    background: #000;
-  }
-  .hero-portrait img { width: 100%; height: 100%; object-fit: cover; }
-  .hero-portrait.dead img { filter: grayscale(1) brightness(0.5); }
-  .portrait-bottom {
-    position: absolute; bottom: 0; left: 0; right: 0;
-    background: rgba(0,0,0,0.8); display: flex;
-    justify-content: space-between; align-items: center; padding: 2px 8px;
-  }
-  .hero-level { font-size: 16px; font-weight: 800; color: #fff; }
-  .respawn-overlay {
-    position: absolute; inset: 0; display: flex;
-    align-items: center; justify-content: center;
-    font-size: 32px; font-weight: 800; color: #ff6b6b;
-    background: rgba(0,0,0,0.6);
-  }
-  .hero-stats { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
-  .name-row { display: flex; align-items: baseline; gap: 10px; }
-  .hero-name {
-    font-size: 20px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 1px; color: var(--radiant-accent);
-  }
-  .player-name { font-size: 14px; color: var(--text-muted); }
-  .bars-container { display: flex; flex-direction: column; gap: 6px; }
-  .bar-row { display: flex; align-items: center; gap: 8px; }
-  .bar-bg {
-    flex: 1; height: 16px; background: rgba(0,0,0,0.6);
-    border: 1px solid rgba(255,255,255,0.1); position: relative; border-radius: 2px;
-  }
-  .bar-fill { height: 100%; transition: width 0.2s; }
-  .bar-fill.hp { background: linear-gradient(90deg, #1fbf7a, var(--hp)); }
-  .bar-fill.mp { background: linear-gradient(90deg, #1a6ed6, var(--mana)); }
-  .bar-text {
-    position: absolute; inset: 0; display: flex; align-items: center;
-    justify-content: center; font-size: 12px; font-weight: 700;
-    color: #fff; text-shadow: 1px 1px 2px #000;
-  }
-  .bar-regen { font-size: 12px; color: var(--hp); width: 34px; text-align: right; }
-  .bar-regen.mp-color { color: var(--mana); }
-  .stats-row { display: flex; gap: 16px; font-size: 14px; font-weight: 600; color: #b0c0d0; }
-  .stats-row b { color: #fff; }
-  .items-block {
-    display: grid; grid-template-columns: repeat(3, 40px);
-    grid-auto-rows: 40px; gap: 4px; align-content: center;
-    padding: 0 20px; background: rgba(0,0,0,0.3);
-    border-left: 1px solid rgba(255,255,255,0.05);
-  }
-  .item-slot {
-    background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 2px; overflow: hidden; position: relative;
-  }
-  .item-slot img { width: 100%; height: 100%; object-fit: cover; }
-  .item-slot.empty { opacity: 0.3; }
+  /* центр: счёт / преимущество / таймер (как у Paragon) */
+  .center { display: grid; grid-template-columns: 112px 104px 112px; grid-template-rows: auto auto auto; align-items: center; justify-items: center; padding: 4px 12px 6px; }
+  .score { font-size: 46px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .score.r { color: var(--rad); } .score.d { color: var(--dire); }
+  .dn { font-size: 26px; color: #ffe9a8; } .night .dn { color: #8fb5ff; }
+  .adv { display: flex; align-items: center; gap: 5px; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 28px;
+    opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; }
+  .adv.on { opacity: 1; transform: none; }
+  .adv.r { color: var(--rad); } .adv.d { color: var(--dire); }
+  .adv b { font-size: 15px; }
+  .timer { font-size: 32px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stage { grid-column: 1 / 4; margin-top: 2px; font-size: 13px; letter-spacing: .2em; color: var(--muted); white-space: nowrap; border-top: 1px solid var(--line-dim); padding-top: 3px; width: 100%; text-align: center; }
+  .bump { animation: bump .6s ease-out; }
+  @keyframes bump { 35% { transform: scale(1.4); text-shadow: 0 0 20px currentColor; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
 <body>
 
-<div id="top-bar-container">
-  <div class="picks-container radiant" id="picks-radiant"></div>
-  <div class="center-panel">
-    <div class="score-team radiant" id="score-radiant">0</div>
-    <div class="mid-divider">
-      <div class="timer-row">
-        <span class="day-icon" id="day-icon">☾</span>
-        <span id="timer">00:00</span>
-      </div>
-      <div class="econ-row"><span id="econ-text">Ровно</span></div>
-      <div id="econ-bar">
-        <div class="r-fill" id="econ-r" style="width:50%"></div>
-        <div class="d-fill" id="econ-d" style="width:50%"></div>
-      </div>
-    </div>
-    <div class="score-team dire" id="score-dire">0</div>
+<div id="top" class="stale">
+  <div class="side radiant">
+    <div class="team"><div class="logo" id="rad-logo">RAD</div><div class="nw"><i class="coin"></i><span id="rad-nw">0k</span></div></div>
+    <div class="heroes" id="rad-heroes"></div>
   </div>
-  <div class="picks-container dire" id="picks-dire"></div>
+
+  <div class="frame center">
+    <div class="score r" id="rad-score">0</div>
+    <div class="dn" id="dn">☀</div>
+    <div class="score d" id="dire-score">0</div>
+
+    <div class="adv r" id="adv-r"><b>▲</b><span></span><i class="coin"></i></div>
+    <div class="timer" id="timer">00:00</div>
+    <div class="adv d" id="adv-d"><b>▲</b><span></span><i class="coin"></i></div>
+
+    <div class="stage" id="stage">GAME</div>
+  </div>
+
+  <div class="side dire">
+    <div class="heroes" id="dire-heroes"></div>
+    <div class="team"><div class="logo" id="dire-logo">DIRE</div><div class="nw"><i class="coin"></i><span id="dire-nw">0k</span></div></div>
+  </div>
 </div>
 
-<div id="player-panel">
-  <div class="player-hero-block">
-    <div class="hero-portrait" id="hero-portrait">
-      <img id="hero-img" alt="Hero">
-      <div class="respawn-overlay" id="respawn-overlay" style="display:none;">0</div>
-      <div class="portrait-bottom">
-        <span class="hero-level" id="hero-level">1</span>
-      </div>
-    </div>
-    <div class="hero-stats">
-      <div class="name-row">
-        <span class="hero-name" id="hero-name">—</span>
-        <span class="player-name" id="player-name"></span>
-      </div>
-      <div class="bars-container">
-        <div class="bar-row">
-          <div class="bar-bg">
-            <div class="bar-fill hp" id="hp-fill" style="width:100%"></div>
-            <div class="bar-text" id="hp-text">0 / 0</div>
-          </div>
-          <div class="bar-regen" id="hp-regen">+0.0</div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-bg">
-            <div class="bar-fill mp" id="mp-fill" style="width:100%"></div>
-            <div class="bar-text" id="mp-text">0 / 0</div>
-          </div>
-          <div class="bar-regen mp-color" id="mp-regen">+0.0</div>
-        </div>
-      </div>
-      <div class="stats-row">
-        <span>У/С/П: <b id="kda">0 / 0 / 0</b></span>
-        <span>GPM/НВ: <b id="gpm-nw">0 / 0k</b></span>
-      </div>
-    </div>
-  </div>
-  <div class="items-block" id="items-grid"></div>
-</div>
-
+<script src="sue-config.js"></script>
 <script>
-const CDN_HEROES = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/';
-const CDN_ITEMS  = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/';
-const STALE_TIMEOUT = 5000;
-const $ = id => document.getElementById(id);
+  const CDN_H = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/';
+  const LOCAL_H = '/hero-images/npc_dota_hero_';
+  const STALE_MS = 5000;
+  const $ = id => document.getElementById(id);
+  const slugOf = n => String(n || '').replace('npc_dota_hero_', '').toLowerCase();
+  const fmtTime = sec => { const s = Math.abs(sec | 0); return (sec < 0 ? '-' : '') + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const fmtK = v => (v / 1000).toFixed(v >= 100000 ? 0 : 1) + 'k';
 
-const heroSlug = n => String(n || '').replace('npc_dota_hero_', '').toLowerCase();
-const fmtTime  = sec => {
-  const s = Math.abs(sec | 0);
-  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
-};
+  // обновляет текст и запускает «подпрыгивание», если значение изменилось
+  function setText(el, val) {
+    val = String(val);
+    if (el.textContent === val) return;
+    el.textContent = val;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
 
-// имя предмета уже приходит как "item_ward_observer"
-const itemImg = name => {
-  if (!name) return '';
-  const slug = name.replace('item_', '');
-  return `${CDN_ITEMS}${slug}.png`;
-};
+  function setHeroImg(img, slug) {
+    if (img.dataset.slug === slug) return;
+    img.dataset.slug = slug;
+    if (!slug) { img.removeAttribute('src'); return; }
+    img.onerror = () => { img.onerror = null; img.src = CDN_H + slug + '.png'; };
+    img.src = LOCAL_H + slug + '_png.png';
+  }
 
-function renderPicks(container, heroes) {
-  const frag = document.createDocumentFragment();
-  for (let i = 0; i < 5; i++) {
-    const h = heroes?.[i];
-    const div = document.createElement('div');
-    div.className = 'pick-hero' + (h ? '' : ' empty');
-    if (h) {
-      const img = document.createElement('img');
-      img.src = CDN_HEROES + heroSlug(h.heroName) + '.png';
-      if (!h.alive) div.classList.add('dead');
-      div.appendChild(img);
+  // ---------- конфиг из админки ----------
+  function setTeam(id, t, fallback) {
+    const el = $(id), name = (t && t.name) || fallback;
+    el.innerHTML = t && t.logo ? `<img src="${String(t.logo).replace(/"/g, '&quot;')}" alt="">` : '';
+    if (!(t && t.logo)) el.textContent = name.slice(0, 3).toUpperCase();
+  }
+  SueConfig.onChange(c => {
+    setTeam('rad-logo', c.radiant, 'RAD');
+    setTeam('dire-logo', c.dire, 'DIRE');
+    $('stage').textContent = `${c.stage} · ${c.series.radiantWins}:${c.series.direWins}`;
+  });
+
+  // ---------- 5+5 карточек героев ----------
+  function buildHeroes(box) {
+    for (let i = 0; i < 5; i++) {
+      const d = document.createElement('div'); d.className = 'h';
+      d.innerHTML = '<div class="pt"><img alt=""><div class="rs"></div><div class="lvl"></div></div><div class="bar hp"><i></i></div><div class="bar mp"><i></i></div>';
+      box.appendChild(d);
     }
-    frag.appendChild(div);
   }
-  container.replaceChildren(frag);
-}
+  buildHeroes($('rad-heroes')); buildHeroes($('dire-heroes'));
 
-function pickObservedHero(state) {
-  const all = [...(state.radiantHeroes || []), ...(state.direHeroes || [])];
-  if (!all.length) return null;
-  const observed = all.find(h => h.observed === true);
-  if (observed) return observed;
-  return all.find(h => h.alive) || all[0];
-}
-
-function renderItems(items) {
-  const grid = $('items-grid');
-  grid.innerHTML = '';
-  for (let i = 0; i < 6; i++) {
-    const name = items?.[i] ?? null;
-    const div = document.createElement('div');
-    div.className = 'item-slot' + (name ? '' : ' empty');
-    if (name) {
-      const img = document.createElement('img');
-      img.src = itemImg(name);
-      img.onerror = () => { div.classList.add('empty'); img.remove(); };
-      div.appendChild(img);
-    }
-    grid.appendChild(div);
-  }
-}
-
-let lastUpdate = 0;
-
-function updateOverlay(state) {
-  lastUpdate = Date.now();
-  $('top-bar-container').classList.remove('stale');
-
-  $('score-radiant').textContent = state.radiantScore ?? 0;
-  $('score-dire').textContent = state.direScore ?? 0;
-
-  $('timer').textContent = fmtTime(state.gameTime ?? 0);
-  $('day-icon').textContent = state.daytime ? '☀' : '☾';
-  document.body.classList.toggle('night', state.daytime === false);
-
-  const rEco = state.radiantEconomy ?? 0;
-  const dEco = state.direEconomy ?? 0;
-  const tot = rEco + dEco;
-  const rPct = tot ? (rEco / tot * 100) : 50;
-
-  $('econ-r').style.width = rPct + '%';
-  $('econ-d').style.width = (100 - rPct) + '%';
-
-  const diff = Math.abs(rEco - dEco) / 1000;
-  $('econ-text').textContent = diff > 0.1 ? `${diff.toFixed(1)}k` : 'Ровно';
-  $('econ-text').style.color = rEco > dEco ? 'var(--radiant-accent)' : (dEco > rEco ? 'var(--dire-accent)' : '#fff');
-
-  renderPicks($('picks-radiant'), state.radiantHeroes || []);
-  renderPicks($('picks-dire'), state.direHeroes || []);
-
-  const hero = pickObservedHero(state);
-  if (hero) {
-    renderHeroCard(hero);
-    $('player-panel').classList.add('visible');
-  } else {
-    $('player-panel').classList.remove('visible');
-  }
-}
-
-function renderHeroCard(h) {
-  const slug = heroSlug(h.heroName);
-  $('hero-name').textContent = slug.replace(/_/g, ' ').toUpperCase() || 'НЕИЗВЕСТНО';
-  $('player-name').textContent = h.name || '';
-  $('hero-level').textContent = h.level ?? '?';
-
-  if (slug) $('hero-img').src = CDN_HEROES + slug + '.png';
-
-  const isDead = !h.alive;
-  $('hero-portrait').classList.toggle('dead', isDead);
-  $('respawn-overlay').style.display = isDead ? 'flex' : 'none';
-  if (isDead) $('respawn-overlay').textContent = h.respawnTimer ?? 0;
-
-  // HP/MP бары
-  const hpPct = h.hpPercent ?? 0;
-  const mpPct = h.manaPercent ?? 0;
-  $('hp-fill').style.width = hpPct + '%';
-  $('mp-fill').style.width = mpPct + '%';
-
-  // Абсолютные значения HP/MP
-  $('hp-text').textContent = `${h.health ?? 0} / ${h.maxHealth ?? 0}`;
-  $('mp-text').textContent = `${h.mana ?? 0} / ${h.maxMana ?? 0}`;
-
-  // Реген (может быть отрицательным, если герой получает урон)
-  const hpR = h.hpRegen ?? 0;
-  const mpR = h.mpRegen ?? 0;
-  $('hp-regen').textContent = (hpR >= 0 ? '+' : '') + hpR.toFixed(1);
-  $('mp-regen').textContent = (mpR >= 0 ? '+' : '') + mpR.toFixed(1);
-
-  // KDA / GPM
-  $('kda').textContent = (h.kills !== undefined)
-    ? `${h.kills} / ${h.deaths} / ${h.assists}` : '0 / 0 / 0';
-
-  const nw = h.netWorth ? (h.netWorth / 1000).toFixed(1) + 'k' : '0k';
-  $('gpm-nw').textContent = (h.gpm !== undefined)
-    ? `${h.gpm} / ${nw}` : '0 / 0k';
-
-  renderItems(h.items);
-}
-
-setInterval(() => {
-  if (lastUpdate && Date.now() - lastUpdate > STALE_TIMEOUT) {
-    $('player-panel').classList.remove('visible');
-    $('top-bar-container').classList.add('stale');
-  }
-}, 1000);
-
-const socket = new SockJS('/ws');
-const stompClient = new StompJs.Client({
-  webSocketFactory: () => socket,
-  reconnectDelay: 3000,
-  onConnect() {
-    console.log('[Overlay] WS Connected');
-    stompClient.subscribe('/topic/overlay', msg => {
-      try { updateOverlay(JSON.parse(msg.body)); }
-      catch(e) { console.error('JSON parse error', e); }
+  function updateHeroes(box, heroes, focusName) {
+    [...box.children].forEach((d, i) => {
+      const h = heroes[i];
+      d.style.visibility = h ? 'visible' : 'hidden';
+      if (!h) return;
+      setHeroImg(d.querySelector('img'), slugOf(h.heroName));
+      d.classList.toggle('dead', !h.alive);
+      d.classList.toggle('focus', h.heroName === focusName);
+      d.querySelector('.rs').textContent = h.respawnTimer || '';
+      d.querySelector('.lvl').textContent = h.level || '';
+      d.querySelector('.hp i').style.width = (h.hpPercent ?? 0) + '%';
+      d.querySelector('.mp i').style.width = (h.manaPercent ?? 0) + '%';
     });
   }
-});
-stompClient.activate();
 
-renderPicks($('picks-radiant'), []);
-renderPicks($('picks-dire'), []);
+  // герой, за которым сейчас следит камера (подсветка рамкой в верхней полосе)
+  function pickFocus(s) {
+    const all = [...(s.radiantHeroes || []), ...(s.direHeroes || [])];
+    const h = all.find(x => x.observed === true);
+    return h ? h.heroName : null;
+  }
+
+  function setAdv(el, diff) {
+    el.classList.toggle('on', diff >= 100);
+    if (diff >= 100) el.querySelector('span').textContent = diff < 1000 ? Math.round(diff) : (diff / 1000).toFixed(1) + 'k';
+  }
+
+  let staleTimer;
+  function updateOverlay(s) {
+    $('top').classList.remove('stale');
+    document.body.classList.toggle('night', s.daytime === false);
+    setText($('rad-score'), s.radiantScore ?? 0);
+    setText($('dire-score'), s.direScore ?? 0);
+    $('timer').textContent = fmtTime(s.gameTime ?? 0);
+    $('dn').textContent = s.daytime === false ? '☾' : '☀';
+
+    const r = s.radiantEconomy ?? 0, d = s.direEconomy ?? 0;
+    $('rad-nw').textContent = fmtK(r);
+    $('dire-nw').textContent = fmtK(d);
+    setAdv($('adv-r'), r - d);
+    setAdv($('adv-d'), d - r);
+
+    const focus = pickFocus(s);
+    updateHeroes($('rad-heroes'), s.radiantHeroes || [], focus);
+    updateHeroes($('dire-heroes'), s.direHeroes || [], focus);
+
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(() => $('top').classList.add('stale'), STALE_MS);
+  }
+
+  // ---------- подключение ----------
+  const client = new StompJs.Client({
+    webSocketFactory: () => new SockJS('/ws'),
+    reconnectDelay: 3000,
+    onConnect() {
+      client.subscribe('/topic/overlay', m => { try { updateOverlay(JSON.parse(m.body)); } catch (e) { console.error('overlay json', e); } });
+    },
+  });
+  client.activate();
 </script>
 </body>
 </html>
