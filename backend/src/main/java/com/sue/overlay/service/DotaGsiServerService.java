@@ -1,7 +1,7 @@
 package com.sue.overlay.service;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -41,8 +41,9 @@ public class DotaGsiServerService implements SmartLifecycle {
                 serverSocket = new ServerSocket(44444);
                 log.info("GSI TCP Server started on port 44444");
                 while (running.get()) {
-                    try (Socket client = serverSocket.accept()) {
-                        handleClient(client);
+                    try {
+                        Socket client = serverSocket.accept();
+                        executor.submit(() -> handleClient(client));
                     } catch (Exception e) {
                         if (running.get()) log.error("Error accepting client", e);
                     }
@@ -54,56 +55,73 @@ public class DotaGsiServerService implements SmartLifecycle {
     }
 
     private void handleClient(Socket client) {
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))) {
-            // GSI отправляет длину контента в заголовках, но для простоты читаем всё до конца потока
-            // В реальном GSI сообщения разделены \n и имеют Content-Length.
-            // Библиотека dota2-gsi делает это за нас, но мы напишем простой парсер.
-            StringBuilder payload = new StringBuilder();
-            int contentLength = -1;
-            String line;
-            
-            // Читаем заголовки
-            while ((line = in.readLine()) != null) {
-                if (line.isEmpty()) break; // Конец заголовков
-                if (line.toLowerCase().startsWith("content-length:")) {
-                    contentLength = Integer.parseInt(line.substring(15).trim());
-                }
-            }
-            
-            // Читаем тело
-            if (contentLength > 0) {
-                char[] buffer = new char[contentLength];
-                int read = 0;
-                while (read < contentLength) {
-                    int r = in.read(buffer, read, contentLength - read);
-                    if (r == -1) break;
-                    read += r;
-                }
-                payload.append(buffer, 0, read);
-            } else {
-                // Если Content-Length нет, читаем до конца
-                while ((line = in.readLine()) != null) {
-                    payload.append(line);
-                }
-            }
+        log.info("Dota 2 connected to GSI");
+        try (InputStream in = client.getInputStream();
+             OutputStream out = client.getOutputStream()) {
 
-            if (payload.length() > 0) {
-                String json = payload.toString().trim();
-                // В GSI в конце часто стоит \0
-                if (json.endsWith("\0")) json = json.substring(0, json.length() - 1);
-                
-                if (!json.isEmpty()) {
-                    processJson(json);
+            while (!client.isClosed() && running.get()) {
+                // 1. Читаем заголовки (до пустой строки)
+                StringBuilder headers = new StringBuilder();
+                int b;
+                while ((b = in.read()) != -1) {
+                    headers.append((char) b);
+                    if (headers.length() >= 4 && headers.substring(headers.length() - 4).equals("\r\n\r\n")) {
+                        break;
+                    }
                 }
+                if (b == -1) break; // Клиент закрыл соединение
+
+                // 2. Ищем Content-Length
+                int contentLength = 0;
+                for (String line : headers.toString().split("\r\n")) {
+                    if (line.toLowerCase().startsWith("content-length:")) {
+                        contentLength = Integer.parseInt(line.substring(15).trim());
+                        break;
+                    }
+                }
+
+                // 3. Читаем тело ровно contentLength байт
+                if (contentLength > 0) {
+                    byte[] body = new byte[contentLength];
+                    int read = 0;
+                    while (read < contentLength) {
+                        int r = in.read(body, read, contentLength - read);
+                        if (r == -1) break;
+                        read += r;
+                    }
+                    if (read == contentLength) {
+                        String json = new String(body, StandardCharsets.UTF_8);
+                        // Убираем \0 в конце, если есть
+                        if (json.endsWith("\0")) {
+                            json = json.substring(0, json.length() - 1);
+                        }
+                        processJson(json);
+                    }
+                }
+
+                // 4. Отправляем ответ 200 OK (GSI этого ждёт, иначе перестанет слать)
+                String response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n";
+                out.write(response.getBytes(StandardCharsets.US_ASCII));
+                out.flush();
             }
         } catch (Exception e) {
             log.error("Error handling GSI client", e);
+        } finally {
+            log.info("Dota 2 disconnected from GSI");
         }
     }
 
     private void processJson(String json) {
         try {
             JsonNode root = objectMapper.readTree(json);
+            // Логируем ключи для проверки, что приходит
+            log.info("GSI blocks: map={}, heroes={}, players={}, items={}, player={}",
+                !root.path("map").isMissingNode(),
+                !root.path("heroes").isMissingNode(),
+                !root.path("players").isMissingNode(),
+                !root.path("items").isMissingNode(),
+                !root.path("player").isMissingNode());
+                
             persistenceService.processRawGsi(root);
         } catch (Exception e) {
             log.error("Error processing GSI JSON", e);
