@@ -115,8 +115,6 @@ public class DotaGsiServerService implements SmartLifecycle {
         try {
             JsonNode root = objectMapper.readTree(json);
 
-            log.info("RAW JSON: {}", json);
-            // Логируем ключи для проверки, что приходит
             log.info("GSI blocks: map={}, hero={}, player={}, items={}, draft={}",
                 !root.path("map").isMissingNode(),
                 !root.path("hero").isMissingNode(),

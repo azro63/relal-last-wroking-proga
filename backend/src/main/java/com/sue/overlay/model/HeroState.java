@@ -10,11 +10,21 @@ public record HeroState(
     int manaPercent,
     boolean alive,
     int respawnTimer,
+
     Integer kills,
     Integer deaths,
     Integer assists,
     Integer gpm,
     Integer netWorth,
-    List<String> items,   // <-- теперь String, а не Integer
-    boolean observed
+
+    List<String> items,
+    boolean observed,
+
+    // Абсолютные значения и вычисленный реген
+    int health,
+    int maxHealth,
+    int mana,
+    int maxMana,
+    double hpRegen,
+    double mpRegen
 ) {}

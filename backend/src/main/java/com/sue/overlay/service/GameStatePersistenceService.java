@@ -5,6 +5,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +29,14 @@ public class GameStatePersistenceService {
     private final GameEventRepository eventRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
-    // Маппинг ID героев в slug для драфта (оставляем как было)
+    // Хранилище для вычисления регена и определения наблюдаемого игрока
+    private final Map<String, Integer> lastHp = new ConcurrentHashMap<>();
+    private final Map<String, Integer> lastMp = new ConcurrentHashMap<>();
+    private final Map<String, Long> lastTime = new ConcurrentHashMap<>();
+    private final Map<String, Integer> lastCommands = new ConcurrentHashMap<>();
+    // Последний выбранный наблюдаемый игрок (чтобы не скакать между игроками)
+    private volatile String lastObservedSteamId = null;
+
     private static final Map<Integer, String> HERO_SLUGS = Map.ofEntries(
             Map.entry(1, "antimage"), Map.entry(2, "axe"), Map.entry(3, "bane"), Map.entry(4, "bloodseeker"),
             Map.entry(5, "crystal_maiden"), Map.entry(6, "drow_ranger"), Map.entry(7, "earthshaker"),
@@ -66,8 +74,6 @@ public class GameStatePersistenceService {
             Map.entry(125, "muerta"), Map.entry(126, "ringmaster"), Map.entry(127, "kez")
     );
 
-    private static final int DEFAULT_BONUS_TIME = 130;
-
     public GameStatePersistenceService(GameSnapshotRepository snapshotRepository,
                                        GameEventRepository eventRepository,
                                        SimpMessagingTemplate messagingTemplate) {
@@ -97,102 +103,178 @@ public class GameStatePersistenceService {
     }
 
     private void saveSnapshot(int clockTime, int gameTime, boolean daytime, String winTeam) {
-        GameSnapshot snapshot = new GameSnapshot(
-                null, clockTime, gameTime, daytime, winTeam, LocalDateTime.now(ZoneOffset.UTC)
-        );
-        snapshotRepository.save(snapshot);
+        try {
+            GameSnapshot snapshot = new GameSnapshot(
+                    null, clockTime, gameTime, daytime, winTeam, LocalDateTime.now(ZoneOffset.UTC)
+            );
+            snapshotRepository.save(snapshot);
+        } catch (Exception e) {
+            log.error("Failed to save snapshot", e);
+        }
     }
 
     private OverlayState buildOverlayState(JsonNode root) {
-    List<HeroState> radiantHeroes = new ArrayList<>();
-    List<HeroState> direHeroes = new ArrayList<>();
-    double radiantEco = 0;
-    double direEco = 0;
+        List<HeroState> radiantHeroes = new ArrayList<>();
+        List<HeroState> direHeroes = new ArrayList<>();
+        double radiantEco = 0;
+        double direEco = 0;
 
-    JsonNode mapNode = root.path("map");
-    JsonNode heroesNode = root.path("hero");
-    JsonNode playersNode = root.path("player");
-    JsonNode itemsNode = root.path("items");
+        JsonNode mapNode = root.path("map");
+        JsonNode heroesNode = root.path("hero");
+        JsonNode playersNode = root.path("player");
+        JsonNode itemsNode = root.path("items");
 
-    String observedSteamId = root.path("player").path("steamid").asText(null);
+        // 1. Пытаемся получить steamid наблюдаемого игрока из корня
+        String observedSteamId = root.path("player").path("steamid").asText(null);
+        // 2. Если пусто — определяем по активности
+        if (observedSteamId == null || observedSteamId.isEmpty()) {
+            observedSteamId = detectObservedByActivity(root);
+        }
+        // 3. Если и так не нашли — оставляем предыдущего, чтобы не дёргать оверлей
+        if (observedSteamId == null || observedSteamId.isEmpty()) {
+            observedSteamId = lastObservedSteamId;
+        } else {
+            lastObservedSteamId = observedSteamId;
+        }
 
-    // Radiant (team2)
-    JsonNode radiantPlayers = playersNode.path("team2");
-    for (int i = 0; i < 5; i++) {
-        String key = "player" + i;
-        JsonNode p = radiantPlayers.path(key);
-        JsonNode h = heroesNode.path("team2").path(key);
-        JsonNode items = itemsNode.path("team2").path(key);
-        if (p.isMissingNode()) continue;
+        // Radiant (team2)
+        JsonNode radiantPlayers = playersNode.path("team2");
+        for (int i = 0; i < 5; i++) {
+            String key = "player" + i;
+            JsonNode p = radiantPlayers.path(key);
+            JsonNode h = heroesNode.path("team2").path(key);
+            JsonNode items = itemsNode.path("team2").path(key);
+            if (p.isMissingNode()) continue;
 
-        HeroState hs = mapHero(p, h, items, observedSteamId);
-        radiantHeroes.add(hs);
-        radiantEco += p.path("net_worth").asDouble(0);
+            HeroState hs = mapHero(p, h, items, observedSteamId);
+            radiantHeroes.add(hs);
+            radiantEco += p.path("net_worth").asDouble(0);
+        }
+
+        // Dire (team3)
+        JsonNode direPlayers = playersNode.path("team3");
+        for (int i = 0; i < 5; i++) {
+            String key = "player" + (i + 5);
+            JsonNode p = direPlayers.path(key);
+            JsonNode h = heroesNode.path("team3").path(key);
+            JsonNode items = itemsNode.path("team3").path(key);
+            if (p.isMissingNode()) continue;
+
+            HeroState hs = mapHero(p, h, items, observedSteamId);
+            direHeroes.add(hs);
+            direEco += p.path("net_worth").asDouble(0);
+        }
+
+        return new OverlayState(
+                mapNode.path("clock_time").asInt(0),
+                mapNode.path("daytime").asBoolean(true),
+                mapNode.path("radiant_score").asInt(0),
+                mapNode.path("dire_score").asInt(0),
+                radiantEco,
+                direEco,
+                radiantHeroes,
+                direHeroes
+        );
     }
 
-    // Dire (team3)
-    JsonNode direPlayers = playersNode.path("team3");
-    for (int i = 0; i < 5; i++) {
-        String key = "player" + (i + 5);
-        JsonNode p = direPlayers.path(key);
-        JsonNode h = heroesNode.path("team3").path(key);
-        JsonNode items = itemsNode.path("team3").path(key);
-        if (p.isMissingNode()) continue;
+    /**
+     * Определяет наблюдаемого игрока по активности (commands_issued).
+     * Если игрок «только что» отдал команду — приоритет у него.
+     * Если никто не активен — возвращаем последнего, чтобы оверлей не дёргался.
+     */
+    private String detectObservedByActivity(JsonNode root) {
+        JsonNode players = root.path("player");
+        String bestSteamId = null;
+        int bestScore = -1;
 
-        HeroState hs = mapHero(p, h, items, observedSteamId);
-        direHeroes.add(hs);
-        direEco += p.path("net_worth").asDouble(0);
+        for (String team : new String[]{"team2", "team3"}) {
+            JsonNode teamPlayers = players.path(team);
+            if (teamPlayers.isMissingNode()) continue;
+
+            for (int i = 0; i < 5; i++) {
+                JsonNode p = teamPlayers.path("player" + i);
+                if (p.isMissingNode()) continue;
+
+                String steamId = p.path("steamid").asText("");
+                if (steamId.isEmpty()) continue;
+
+                int commands = p.path("commands_issued").asInt(0);
+                int prev = lastCommands.getOrDefault(steamId, commands);
+                int delta = Math.max(0, commands - prev);
+                lastCommands.put(steamId, commands);
+
+                // Прирост команд = активность в этом пакете. Если все молчат — берём с наибольшим total.
+                int score = delta * 10_000 + commands;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestSteamId = steamId;
+                }
+            }
+        }
+        return bestSteamId;
     }
 
-    return new OverlayState(
-            mapNode.path("clock_time").asInt(0),
-            mapNode.path("daytime").asBoolean(true),
-            mapNode.path("radiant_score").asInt(0),
-            mapNode.path("dire_score").asInt(0),
-            radiantEco,
-            direEco,
-            radiantHeroes,
-            direHeroes
-    );
-}
+    private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String observedSteamId) {
+        String playerName = player.path("name").asText("Player");
+        String steamId = player.path("steamid").asText("");
+        boolean observed = observedSteamId != null && !observedSteamId.isEmpty() && observedSteamId.equals(steamId);
 
-private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String observedSteamId) {
-    String playerName = player.path("name").asText("Player");
-    String steamId = player.path("steamid").asText("");
-    boolean observed = observedSteamId != null && !observedSteamId.isEmpty() && observedSteamId.equals(steamId);
+        String heroName = hero.path("name").asText("default");
+        int level = hero.path("level").asInt(0);
+        int hpPercent = hero.path("health_percent").asInt(0);
+        int manaPercent = hero.path("mana_percent").asInt(0);
+        boolean alive = hero.path("alive").asBoolean(false);
+        int respawnTimer = hero.path("respawn_seconds").asInt(0);
 
-    String heroName = hero.path("name").asText("default");
-    int level = hero.path("level").asInt(0);
-    int hpPercent = hero.path("health_percent").asInt(0);
-    int manaPercent = hero.path("mana_percent").asInt(0);
-    boolean alive = hero.path("alive").asBoolean(false);
-    int respawnTimer = hero.path("respawn_seconds").asInt(0);
+        // Абсолютные значения HP/MP
+        int health = hero.path("health").asInt(0);
+        int maxHealth = hero.path("max_health").asInt(0);
+        int mana = hero.path("mana").asInt(0);
+        int maxMana = hero.path("max_mana").asInt(0);
 
-    Integer kills = player.path("kills").asInt(0);
-    Integer deaths = player.path("deaths").asInt(0);
-    Integer assists = player.path("assists").asInt(0);
-    Integer gpm = player.path("gpm").asInt(0);
-    Integer netWorth = player.path("net_worth").asInt(0);
+        // Реген = разница между пакетами / время между пакетами
+        double hpRegen = 0.0;
+        double mpRegen = 0.0;
+        long now = System.currentTimeMillis();
+        Long prevTime = lastTime.get(steamId);
+        Integer prevHp = lastHp.get(steamId);
+        Integer prevMp = lastMp.get(steamId);
+        if (prevTime != null && prevHp != null && prevMp != null) {
+            long dt = now - prevTime;
+            if (dt > 50 && dt < 5000) { // игнорируем слишком частые/редкие пакеты
+                double secs = dt / 1000.0;
+                hpRegen = (health - prevHp) / secs;
+                mpRegen = (mana - prevMp) / secs;
+            }
+        }
+        lastHp.put(steamId, health);
+        lastMp.put(steamId, mana);
+        lastTime.put(steamId, now);
 
-    // Читаем ИМЕНА предметов из объектов slot0..slot5
-    List<String> itemsList = new ArrayList<>();
-    for (int s = 0; s < 6; s++) {
-        JsonNode slot = items.path("slot" + s);
-        String itemName = slot.path("name").asText("empty");
-        // "empty" означает пустой слот
-        if ("empty".equals(itemName)) itemName = null;
-        itemsList.add(itemName);
+        Integer kills = player.path("kills").asInt(0);
+        Integer deaths = player.path("deaths").asInt(0);
+        Integer assists = player.path("assists").asInt(0);
+        Integer gpm = player.path("gpm").asInt(0);
+        Integer netWorth = player.path("net_worth").asInt(0);
+
+        // Предметы по имени
+        List<String> itemsList = new ArrayList<>();
+        for (int s = 0; s < 6; s++) {
+            JsonNode slot = items.path("slot" + s);
+            String itemName = slot.path("name").asText("empty");
+            itemsList.add("empty".equals(itemName) ? null : itemName);
+        }
+
+        return new HeroState(
+                playerName, heroName, level, hpPercent, manaPercent, alive, respawnTimer,
+                kills, deaths, assists, gpm, netWorth, itemsList, observed,
+                health, maxHealth, mana, maxMana, hpRegen, mpRegen
+        );
     }
-
-    return new HeroState(
-            playerName, heroName, level, hpPercent, manaPercent, alive, respawnTimer,
-            kills, deaths, assists, gpm, netWorth, itemsList, observed
-    );
-}
 
     private DraftPayload buildDraftPayload(JsonNode root) {
         JsonNode draftNode = root.path("draft");
-        if (draftNode.isMissingNode()) return null;
+        if (draftNode.isMissingNode() || draftNode.isEmpty()) return null;
 
         JsonNode mapNode = root.path("map");
         int clockTime = mapNode.path("clock_time").asInt(0);
@@ -210,8 +292,8 @@ private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String
         List<DraftPayload.HeroDto> dirBans = extractHeroes(draftNode.path("team3").path("ban"));
 
         int activeTime = draftNode.path("active_team_time_remaining").asInt(0);
-        int radBonus = draftNode.path("team2").path("bonus_time").asInt(DEFAULT_BONUS_TIME);
-        int direBonus = draftNode.path("team3").path("bonus_time").asInt(DEFAULT_BONUS_TIME);
+        int radBonus = draftNode.path("team2").path("bonus_time").asInt(130);
+        int direBonus = draftNode.path("team3").path("bonus_time").asInt(130);
 
         DraftPayload.DraftData draftData = new DraftPayload.DraftData(
                 activeTeam, activeTime, radBonus, direBonus,

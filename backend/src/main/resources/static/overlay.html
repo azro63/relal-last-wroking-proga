@@ -26,12 +26,9 @@
   }
 
   #top-bar-container {
-    position: absolute;
-    top: 20px;
-    left: 50%;
+    position: absolute; top: 20px; left: 50%;
     transform: translateX(-50%);
-    display: flex;
-    align-items: center;
+    display: flex; align-items: center;
     filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6));
     transition: opacity 0.4s;
   }
@@ -140,7 +137,7 @@
     justify-content: center; font-size: 12px; font-weight: 700;
     color: #fff; text-shadow: 1px 1px 2px #000;
   }
-  .bar-regen { font-size: 12px; color: var(--hp); width: 30px; text-align: right; }
+  .bar-regen { font-size: 12px; color: var(--hp); width: 34px; text-align: right; }
   .bar-regen.mp-color { color: var(--mana); }
   .stats-row { display: flex; gap: 16px; font-size: 14px; font-weight: 600; color: #b0c0d0; }
   .stats-row b { color: #fff; }
@@ -198,14 +195,14 @@
         <div class="bar-row">
           <div class="bar-bg">
             <div class="bar-fill hp" id="hp-fill" style="width:100%"></div>
-            <div class="bar-text" id="hp-text">100%</div>
+            <div class="bar-text" id="hp-text">0 / 0</div>
           </div>
           <div class="bar-regen" id="hp-regen">+0.0</div>
         </div>
         <div class="bar-row">
           <div class="bar-bg">
             <div class="bar-fill mp" id="mp-fill" style="width:100%"></div>
-            <div class="bar-text" id="mp-text">100%</div>
+            <div class="bar-text" id="mp-text">0 / 0</div>
           </div>
           <div class="bar-regen mp-color" id="mp-regen">+0.0</div>
         </div>
@@ -238,24 +235,6 @@ const itemImg = name => {
   return `${CDN_ITEMS}${slug}.png`;
 };
 
-function renderItems(items) {
-  const grid = $('items-grid');
-  grid.innerHTML = '';
-  for (let i = 0; i < 6; i++) {
-    const name = items?.[i] ?? null;         // null = пустой слот
-    const div = document.createElement('div');
-    div.className = 'item-slot' + (name ? '' : ' empty');
-    if (name) {
-      const img = document.createElement('img');
-      img.src = itemImg(name);
-      img.onerror = () => { div.classList.add('empty'); img.remove(); };
-      div.appendChild(img);
-    }
-    grid.appendChild(div);
-  }
-}
-
-
 function renderPicks(container, heroes) {
   const frag = document.createDocumentFragment();
   for (let i = 0; i < 5; i++) {
@@ -285,13 +264,12 @@ function renderItems(items) {
   const grid = $('items-grid');
   grid.innerHTML = '';
   for (let i = 0; i < 6; i++) {
-    const id = items?.[i] ?? 0;
-    const isEmpty = !id || id === 0;
+    const name = items?.[i] ?? null;
     const div = document.createElement('div');
-    div.className = 'item-slot' + (isEmpty ? ' empty' : '');
-    if (!isEmpty) {
+    div.className = 'item-slot' + (name ? '' : ' empty');
+    if (name) {
       const img = document.createElement('img');
-      img.src = itemImg(id);
+      img.src = itemImg(name);
       img.onerror = () => { div.classList.add('empty'); img.remove(); };
       div.appendChild(img);
     }
@@ -305,16 +283,13 @@ function updateOverlay(state) {
   lastUpdate = Date.now();
   $('top-bar-container').classList.remove('stale');
 
-  // Счет
   $('score-radiant').textContent = state.radiantScore ?? 0;
   $('score-dire').textContent = state.direScore ?? 0;
 
-  // Время
   $('timer').textContent = fmtTime(state.gameTime ?? 0);
   $('day-icon').textContent = state.daytime ? '☀' : '☾';
   document.body.classList.toggle('night', state.daytime === false);
 
-  // Экономика
   const rEco = state.radiantEconomy ?? 0;
   const dEco = state.direEconomy ?? 0;
   const tot = rEco + dEco;
@@ -327,11 +302,9 @@ function updateOverlay(state) {
   $('econ-text').textContent = diff > 0.1 ? `${diff.toFixed(1)}k` : 'Ровно';
   $('econ-text').style.color = rEco > dEco ? 'var(--radiant-accent)' : (dEco > rEco ? 'var(--dire-accent)' : '#fff');
 
-  // Пики
   renderPicks($('picks-radiant'), state.radiantHeroes || []);
   renderPicks($('picks-dire'), state.direHeroes || []);
 
-  // Карточка игрока
   const hero = pickObservedHero(state);
   if (hero) {
     renderHeroCard(hero);
@@ -343,7 +316,6 @@ function updateOverlay(state) {
 
 function renderHeroCard(h) {
   const slug = heroSlug(h.heroName);
-
   $('hero-name').textContent = slug.replace(/_/g, ' ').toUpperCase() || 'НЕИЗВЕСТНО';
   $('player-name').textContent = h.name || '';
   $('hero-level').textContent = h.level ?? '?';
@@ -355,14 +327,21 @@ function renderHeroCard(h) {
   $('respawn-overlay').style.display = isDead ? 'flex' : 'none';
   if (isDead) $('respawn-overlay').textContent = h.respawnTimer ?? 0;
 
-  // HP/MP
+  // HP/MP бары
   const hpPct = h.hpPercent ?? 0;
   const mpPct = h.manaPercent ?? 0;
   $('hp-fill').style.width = hpPct + '%';
   $('mp-fill').style.width = mpPct + '%';
 
-  $('hp-text').textContent = `${Math.round(hpPct)}%`;
-  $('mp-text').textContent = `${Math.round(mpPct)}%`;
+  // Абсолютные значения HP/MP
+  $('hp-text').textContent = `${h.health ?? 0} / ${h.maxHealth ?? 0}`;
+  $('mp-text').textContent = `${h.mana ?? 0} / ${h.maxMana ?? 0}`;
+
+  // Реген (может быть отрицательным, если герой получает урон)
+  const hpR = h.hpRegen ?? 0;
+  const mpR = h.mpRegen ?? 0;
+  $('hp-regen').textContent = (hpR >= 0 ? '+' : '') + hpR.toFixed(1);
+  $('mp-regen').textContent = (mpR >= 0 ? '+' : '') + mpR.toFixed(1);
 
   // KDA / GPM
   $('kda').textContent = (h.kills !== undefined)
@@ -372,11 +351,9 @@ function renderHeroCard(h) {
   $('gpm-nw').textContent = (h.gpm !== undefined)
     ? `${h.gpm} / ${nw}` : '0 / 0k';
 
-  // Предметы
   renderItems(h.items);
 }
 
-/* Таймаут «нет данных» */
 setInterval(() => {
   if (lastUpdate && Date.now() - lastUpdate > STALE_TIMEOUT) {
     $('player-panel').classList.remove('visible');
@@ -384,7 +361,6 @@ setInterval(() => {
   }
 }, 1000);
 
-/* WebSocket */
 const socket = new SockJS('/ws');
 const stompClient = new StompJs.Client({
   webSocketFactory: () => socket,
@@ -399,7 +375,6 @@ const stompClient = new StompJs.Client({
 });
 stompClient.activate();
 
-// Инициализация пустых пиков
 renderPicks($('picks-radiant'), []);
 renderPicks($('picks-dire'), []);
 </script>
