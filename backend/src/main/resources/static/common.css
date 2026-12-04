@@ -1,0 +1,69 @@
+/* ============================================================
+   Common Ocean Theme — shared variables & utilities
+   ============================================================ */
+
+:root {
+  /* --- Palette: blue ocean ----------------------------------- */
+  --ocean-deep:       #0a1628;
+  --ocean-mid:        #0d2847;
+  --ocean-surface:    #134e7a;
+  --ocean-light:      #4fc3f7;
+  --ocean-foam:       #b3e5fc;
+  --ocean-white:      #e1f5fe;
+
+  /* --- Team colours ------------------------------------------ */
+  --team-radiant:     #00e5ff;
+  --team-radiant-dim: #0097a7;
+  --team-dire:        #ff6f61;
+  --team-dire-dim:    #c62828;
+
+  /* --- UI tokens --------------------------------------------- */
+  --radius:           10px;
+  --radius-sm:        6px;
+  --shadow:           0 4px 24px rgba(0, 0, 0, .45);
+  --font-main:        'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono:        'Consolas', 'Courier New', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-main);
+  background: transparent;
+  color: var(--ocean-white);
+  overflow: hidden;
+  width: 100vw;
+  height: 100vh;
+}
+
+/* --- Utility classes ---------------------------------------- */
+.text-radiant  { color: var(--team-radiant); }
+.text-dire     { color: var(--team-dire); }
+.text-muted    { color: var(--ocean-foam); opacity: .7; }
+.text-center   { text-align: center; }
+.mono          { font-family: var(--font-mono); }
+
+/* --- Wave animation (background) ---------------------------- */
+@keyframes wave {
+  0%   { transform: translateX(0) translateZ(0) scaleY(1); }
+  50%  { transform: translateX(-25%) translateZ(0) scaleY(.85); }
+  100% { transform: translateX(-50%) translateZ(0) scaleY(1); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .5; }
+}
+
+@keyframes glow {
+  0%, 100% { filter: drop-shadow(0 0 4px var(--team-radiant)); }
+  50%      { filter: drop-shadow(0 0 12px var(--team-radiant)); }
+}
+
+.fade-in       { animation: fadeIn .4s ease-out both; }
+.pulse         { animation: pulse 1.5s infinite; }

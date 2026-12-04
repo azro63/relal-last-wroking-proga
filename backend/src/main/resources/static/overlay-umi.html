@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Dota 2 Top Overlay</title>
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<style>
+  :root{
+    --radiant-accent: #7de8cf;
+    --dire-accent: #ff6b6b;
+    --bg-dark: #121820;
+    --bg-panel: #1b242e;
+    --text-main: #f0f4f8;
+    --text-muted: #8899a6;
+    --hp: #3ddc97;
+    --mana: #3282cd;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;padding:0;width:1920px;height:1080px;
+    background:transparent;overflow:hidden;
+    font-family:"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color:var(--text-main);
+    user-select:none;
+  }
+
+  /* ==========================================
+     ВЕРХНЯЯ ПАНЕЛЬ (Top Bar)
+     ========================================== */
+  #top-bar-container {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6));
+  }
+
+  /* Контейнер пиков Radiant */
+  .picks-container {
+    display: flex;
+    gap: 4px;
+    height: 42px;
+  }
+  .picks-container.radiant {
+    background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(20,30,40,0.8) 100%);
+    padding: 4px 4px 4px 12px;
+    clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%);
+    border-left: 2px solid var(--radiant-accent);
+  }
+  .picks-container.dire {
+    background: linear-gradient(270deg, rgba(0,0,0,0) 0%, rgba(20,30,40,0.8) 100%);
+    padding: 4px 12px 4px 4px;
+    clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 100%, 0 100%);
+    border-right: 2px solid var(--dire-accent);
+  }
+
+  .pick-hero {
+    width: 56px;
+    height: 34px;
+    background: #000;
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .pick-hero img { width: 100%; height: 100%; object-fit: cover; }
+  .pick-hero.empty { opacity: 0.3; background: #222; }
+  .pick-hero.dead { filter: grayscale(1) brightness(0.5); }
+
+  /* Центральная часть (Счет + Время) */
+  .center-panel {
+    background: #151d26;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    border-bottom: 3px solid #2a384a;
+    border-top: 1px solid #33475e;
+  }
+
+  .score-team {
+    font-size: 26px;
+    font-weight: 700;
+    width: 40px;
+    text-align: center;
+  }
+  .score-team.radiant { color: var(--radiant-accent); }
+  .score-team.dire { color: var(--dire-accent); }
+
+  .mid-divider {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0 12px;
+    width: 60px;
+  }
+  
+  .timer-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #fff;
+    line-height: 1;
+  }
+  .day-icon { font-size: 14px; color: #ffe9a8; }
+  .night .day-icon { color: #8fb5ff; }
+
+  .econ-row {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  
+  /* Полоска преимущества по золоту */
+  #econ-bar {
+    width: 100%;
+    height: 3px;
+    background: rgba(255,255,255,0.1);
+    margin-top: 4px;
+    display: flex;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  #econ-bar .r-fill { height: 100%; background: var(--radiant-accent); transition: width 0.3s; }
+  #econ-bar .d-fill { height: 100%; background: var(--dire-accent); transition: width 0.3s; }
+
+  /* ==========================================
+     НИЖНЯЯ ПАНЕЛЬ (Карточка игрока)
+     ========================================== */
+  #player-panel {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: stretch;
+    width: 900px;
+    height: 150px;
+    background: linear-gradient(180deg, rgba(18,24,32,0.85) 0%, rgba(10,14,20,0.95) 100%);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 4px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  #player-panel.visible { opacity: 1; }
+
+  .player-hero-block {
+    display: flex;
+    flex: 1;
+    padding: 12px 20px;
+    gap: 20px;
+  }
+
+  .hero-portrait {
+    width: 110px;
+    height: 110px;
+    border-radius: 4px;
+    border: 2px solid var(--radiant-accent);
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 0 10px rgba(125, 232, 207, 0.3);
+    background: #000;
+  }
+  .hero-portrait img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-portrait.dead img { filter: grayscale(1) brightness(0.5); }
+  
+  .portrait-bottom {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.8);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 8px;
+  }
+  .hero-level {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .respawn-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 800;
+    color: #ff6b6b;
+    background: rgba(0,0,0,0.6);
+  }
+
+  .hero-stats {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+  }
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .hero-name {
+    font-size: 20px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--radiant-accent);
+  }
+  .player-name {
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  .bars-container {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bar-bg {
+    flex: 1;
+    height: 16px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.1);
+    position: relative;
+    border-radius: 2px;
+  }
+  .bar-fill {
+    height: 100%;
+    transition: width 0.2s;
+  }
+  .bar-fill.hp { background: linear-gradient(90deg, #1fbf7a, var(--hp)); }
+  .bar-fill.mp { background: linear-gradient(90deg, #1a6ed6, var(--mana)); }
+  
+  .bar-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 1px 1px 2px #000;
+  }
+  .bar-regen {
+    font-size: 12px;
+    color: var(--hp);
+    width: 30px;
+    text-align: right;
+  }
+  .bar-regen.mp-color { color: var(--mana); }
+
+  .stats-row {
+    display: flex;
+    gap: 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #b0c0d0;
+  }
+  .stats-row b { color: #fff; }
+
+  /* Блок предметов */
+  .items-block {
+    display: grid;
+    grid-template-columns: repeat(3, 40px);
+    grid-auto-rows: 40px;
+    gap: 4px;
+    align-content: center;
+    padding: 0 20px;
+    background: rgba(0,0,0,0.3);
+    border-left: 1px solid rgba(255,255,255,0.05);
+  }
+  .item-slot {
+    background: rgba(0,0,0,0.5);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+  }
+  .item-slot img { width: 100%; height: 100%; object-fit: cover; }
+  .item-slot.empty { opacity: 0.3; }
+  .item-cooldown {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+</style>
+</head>
+<body>
+
+<!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+<div id="top-bar-container">
+  <!-- Пики Radiant -->
+  <div class="picks-container radiant" id="picks-radiant"></div>
+
+  <!-- Центральный блок -->
+  <div class="center-panel">
+    <div class="score-team radiant" id="score-radiant">0</div>
+    
+    <div class="mid-divider">
+      <div class="timer-row">
+        <span class="day-icon" id="day-icon">☾</span>
+        <span id="timer">00:00</span>
+      </div>
+      <div class="econ-row">
+        <span id="econ-text">50% - 50%</span>
+      </div>
+      <div id="econ-bar">
+        <div class="r-fill" id="econ-r" style="width:50%"></div>
+        <div class="d-fill" id="econ-d" style="width:50%"></div>
+      </div>
+    </div>
+    
+    <div class="score-team dire" id="score-dire">0</div>
+  </div>
+
+  <!-- Пики Dire -->
+  <div class="picks-container dire" id="picks-dire"></div>
+</div>
+
+<!-- НИЖНЯЯ ПАНЕЛЬ (Карточка игрока) -->
+<div id="player-panel">
+  <div class="player-hero-block">
+    <div class="hero-portrait" id="hero-portrait">
+      <img id="hero-img" alt="Hero">
+      <div class="respawn-overlay" id="respawn-overlay" style="display:none;">0</div>
+      <div class="portrait-bottom">
+        <span class="hero-level" id="hero-level">1</span>
+      </div>
+    </div>
+    
+    <div class="hero-stats">
+      <div class="name-row">
+        <span class="hero-name" id="hero-name">PHOENIX</span>
+        <span class="player-name" id="player-name">Resilience</span>
+      </div>
+      
+      <div class="bars-container">
+        <div class="bar-row">
+          <div class="bar-bg">
+            <div class="bar-fill hp" id="hp-fill" style="width:100%"></div>
+            <div class="bar-text" id="hp-text">770 / 770</div>
+          </div>
+          <div class="bar-regen" id="hp-regen">+4.8</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-bg">
+            <div class="bar-fill mp" id="mp-fill" style="width:100%"></div>
+            <div class="bar-text" id="mp-text">303 / 303</div>
+          </div>
+          <div class="bar-regen mp-color" id="mp-regen">+0.9</div>
+        </div>
+      </div>
+      
+      <div class="stats-row">
+        <span>У/С/П: <b id="kda">0 / 0 / 0</b></span>
+        <span>Д/К/НО: <b id="gold">80 / 0 / 0</b></span>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Предметы -->
+  <div class="items-block" id="items-grid">
+    <!-- Заполняется через JS -->
+  </div>
+</div>
+
+<script>
+/* ================= КОНСТАНТЫ ================= */
+const CDN_HEROES = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/';
+const CDN_ITEMS  = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/';
+const STALE_TIMEOUT = 5000;
+
+/* Маппинг ID предметов (базовый) */
+const ITEM_NAMES = {
+  29:'black_king_bar', 36:'magic_wand', 41:'phase_boots', 50:'travel_boots',
+  63:'power_treads', 75:'wraith_band', 108:'aghanims_scepter', 127:'diffusal_blade',
+  145:'solar_crest', 152:'butterfly', 156:'satanic', 163:'ethereal_blade',
+  168:'refresher_orb', 169:'sange_and_yasha', 174:'travel_boots_2', 178:'blade_mail',
+  250:'heart', 254:'travel_boots_2', 40:'veil_of_discord', 43:'ultimate_scepter'
+};
+
+const $ = id => document.getElementById(id);
+
+const heroSlug = (n='') => String(n).replace('npc_dota_hero_', '').toLowerCase();
+const itemSlug = id => ITEM_NAMES[+id] || ('item_' + id);
+const itemImg = id => id ? `${CDN_ITEMS}${itemSlug(id)}.png` : '';
+
+const fmtTime = sec => {
+  const s = Math.abs(sec | 0);
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+};
+
+/* ================= ОТРИСОВКА ПИКОВ ================= */
+function renderPicks(container, heroes) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 5; i++) {
+    const h = heroes?.[i];
+    const div = document.createElement('div');
+    div.className = 'pick-hero' + (h ? '' : ' empty');
+    
+    if (h) {
+      const img = document.createElement('img');
+      img.src = CDN_HEROES + heroSlug(h.heroName) + '.png';
+      if (!h.alive) div.classList.add('dead');
+      div.appendChild(img);
+    }
+    frag.appendChild(div);
+  }
+  container.replaceChildren(frag);
+}
+
+/* ================= ОТРИСОВКА ВЕРХНЕЙ ПАНЕЛИ ================= */
+let lastUpdate = 0;
+
+function updateOverlay(state) {
+  lastUpdate = Date.now();
+  
+  // Счет
+  $('score-radiant').textContent = state.radiantScore ?? 0;
+  $('score-dire').textContent = state.direScore ?? 0;
+  
+  // Время
+  $('timer').textContent = fmtTime(state.gameTime ?? 0);
+  $('day-icon').textContent = state.daytime ? '☀' : '☾';
+  document.body.classList.toggle('night', state.daytime === false);
+
+  // Экономика
+  const rEco = state.radiantEconomy ?? 0;
+  const dEco = state.direEconomy ?? 0;
+  const tot = rEco + dEco;
+  const rPct = tot ? (rEco / tot * 100) : 50;
+  
+  $('econ-r').style.width = rPct + '%';
+  $('econ-d').style.width = (100 - rPct) + '%';
+  
+  const diff = Math.abs(rEco - dEco) / 1000;
+  $('econ-text').textContent = diff > 0.1 ? `${diff.toFixed(1)}k` : 'Ровно';
+  $('econ-text').style.color = rEco > dEco ? 'var(--radiant-accent)' : (dEco > rEco ? 'var(--dire-accent)' : '#fff');
+
+  // Пики
+  renderPicks($('picks-radiant'), state.radiantHeroes || []);
+  renderPicks($('picks-dire'), state.direHeroes || []);
+
+  // Карточка игрока (берем первого живого героя Radiant для примера)
+  const allHeroes = [...(state.radiantHeroes || []), ...(state.direHeroes || [])];
+  const hero = allHeroes.find(h => h.alive) || allHeroes[0];
+  
+  if (hero) {
+    renderHeroCard(hero);
+    $('player-panel').classList.add('visible');
+  } else {
+    $('player-panel').classList.remove('visible');
+  }
+}
+
+/* ================= ОТРИСОВКА КАРТОЧКИ ================= */
+function renderHeroCard(h) {
+  const slug = heroSlug(h.heroName);
+  
+  $('hero-name').textContent = slug.replace(/_/g, ' ').toUpperCase() || 'НЕИЗВЕСТНО';
+  $('player-name').textContent = h.name || '';
+  $('hero-level').textContent = h.level ?? '?';
+  
+  if (slug) $('hero-img').src = CDN_HEROES + slug + '.png';
+  
+  const isDead = !h.alive;
+  $('hero-portrait').classList.toggle('dead', isDead);
+  $('respawn-overlay').style.display = isDead ? 'flex' : 'none';
+  if (isDead) $('respawn-overlay').textContent = h.respawnTimer ?? 0;
+
+  // HP/MP
+  const hpPct = h.hpPercent ?? 0;
+  const mpPct = h.manaPercent ?? 0;
+  $('hp-fill').style.width = hpPct + '%';
+  $('mp-fill').style.width = mpPct + '%';
+  
+  // Текст цифр (если сервер шлет абсолютные значения, иначе проценты)
+  $('hp-text').textContent = h.health !== undefined ? `${h.health} / ${h.maxHealth}` : `${Math.round(hpPct)}%`;
+  $('mp-text').textContent = h.mana !== undefined ? `${h.mana} / ${h.maxMana}` : `${Math.round(mpPct)}%`;
+  
+  // Реген (заглушка, если нет данных)
+  $('hp-regen').textContent = h.hpRegen ? '+' + h.hpRegen : '+0.0';
+  $('mp-regen').textContent = h.mpRegen ? '+' + h.mpRegen : '+0.0';
+
+  // Статы
+  $('kda').textContent = (h.kills !== undefined) ? `${h.kills} / ${h.deaths} / ${h.assists}` : '0 / 0 / 0';
+  $('gold').textContent = (h.gpm !== undefined) ? `${h.gpm} / 0 / 0` : '0 / 0 / 0';
+  
+  // Предметы (если пришли)
+  renderItems(h.items);
+}
+
+function renderItems(items) {
+  const grid = $('items-grid');
+  grid.innerHTML = '';
+  
+  for (let i = 0; i < 6; i++) {
+    const id = items?.[i] ?? 0;
+    const div = document.createElement('div');
+    div.className = 'item-slot' + (id ? '' : ' empty');
+    
+    if (id) {
+      const img = document.createElement('img');
+      img.src = itemImg(id);
+      div.appendChild(img);
+    }
+    grid.appendChild(div);
+  }
+}
+
+/* ================= ТАЙМАУТ ================= */
+setInterval(() => {
+  if (lastUpdate && Date.now() - lastUpdate > STALE_TIMEOUT) {
+    $('player-panel').classList.remove('visible');
+    // Можно скрыть и верхнюю панель, если нужно:
+    // document.getElementById('top-bar-container').style.opacity = '0';
+  }
+}, 1000);
+
+/* ================= WEBSOCKET ================= */
+const socket = new SockJS('/ws');
+const stompClient = new StompJs.Client({
+  webSocketFactory: () => socket,
+  reconnectDelay: 3000,
+  onConnect() {
+    console.log('[Overlay] WS Connected');
+    stompClient.subscribe('/topic/overlay', msg => {
+      try { updateOverlay(JSON.parse(msg.body)); }
+      catch(e) { console.error('JSON parse error', e); }
+    });
+  }
+});
+stompClient.activate();
+
+// Инициализация пустых пиков
+renderPicks($('picks-radiant'), []);
+renderPicks($('picks-dire'), []);
+</script>
+</body>
+</html>

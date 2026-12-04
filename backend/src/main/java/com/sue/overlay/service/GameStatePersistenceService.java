@@ -1,21 +1,23 @@
 package com.sue.overlay.service;
 
-import com.github.mrbean355.dota2.gamestate.SpectatingGameState;
-import com.github.mrbean355.dota2.player.SpectatedPlayer;
-import com.github.mrbean355.dota2.hero.SpectatedHero;
-import com.github.mrbean355.dota2.draft.DraftHero; // Импорт для DraftHero
-import com.sue.overlay.model.*;
-import com.sue.overlay.repository.GameEventRepository;
-import com.sue.overlay.repository.GameSnapshotRepository;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.*;
-import java.util.stream.Collectors;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.sue.overlay.model.DraftPayload;
+import com.sue.overlay.model.GameSnapshot;
+import com.sue.overlay.model.HeroState;
+import com.sue.overlay.model.OverlayState;
+import com.sue.overlay.repository.GameEventRepository;
+import com.sue.overlay.repository.GameSnapshotRepository;
 
 @Service
 public class GameStatePersistenceService {
@@ -26,7 +28,7 @@ public class GameStatePersistenceService {
     private final GameEventRepository eventRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
-    // Маппинг ID героев в slug для драфта
+    // Маппинг ID героев в slug для драфта (оставляем как было)
     private static final Map<Integer, String> HERO_SLUGS = Map.ofEntries(
             Map.entry(1, "antimage"), Map.entry(2, "axe"), Map.entry(3, "bane"), Map.entry(4, "bloodseeker"),
             Map.entry(5, "crystal_maiden"), Map.entry(6, "drow_ranger"), Map.entry(7, "earthshaker"),
@@ -64,6 +66,8 @@ public class GameStatePersistenceService {
             Map.entry(125, "muerta"), Map.entry(126, "ringmaster"), Map.entry(127, "kez")
     );
 
+    private static final int DEFAULT_BONUS_TIME = 130;
+
     public GameStatePersistenceService(GameSnapshotRepository snapshotRepository,
                                        GameEventRepository eventRepository,
                                        SimpMessagingTemplate messagingTemplate) {
@@ -72,161 +76,81 @@ public class GameStatePersistenceService {
         this.messagingTemplate = messagingTemplate;
     }
 
-    public void processGameState(SpectatingGameState state) {
-        if (state == null || state.getMap() == null) {
-            log.debug("processGameState called with null or empty state");
-            return;
-        }
+    public void processRawGsi(JsonNode root) {
+        if (root == null || root.path("map").isMissingNode()) return;
 
-        log.debug("Processing game state: clockTime={}, gameTime={}, daytime={}",
-                state.getMap().getClockTime(),
-                state.getMap().getGameTime(),
-                state.getMap().isDaytime());
+        JsonNode mapNode = root.path("map");
+        int clockTime = mapNode.path("clock_time").asInt(0);
+        int gameTime = mapNode.path("game_time").asInt(0);
+        boolean daytime = mapNode.path("daytime").asBoolean(true);
+        String winTeam = mapNode.path("win_team").asText(null);
 
-        saveSnapshot(state);
+        saveSnapshot(clockTime, gameTime, daytime, winTeam);
 
-        OverlayState overlayState = buildOverlayState(state);
+        OverlayState overlayState = buildOverlayState(root);
         messagingTemplate.convertAndSend("/topic/overlay", overlayState);
 
-        // Отправляем данные для драфт-оверлея
-        DraftPayload draftPayload = buildDraftPayload(state);
+        DraftPayload draftPayload = buildDraftPayload(root);
         if (draftPayload != null) {
             messagingTemplate.convertAndSend("/topic/draft", draftPayload);
         }
     }
 
-    private DraftPayload buildDraftPayload(SpectatingGameState state) {
-        var draft = state.getDraft();
-        if (draft == null) return null;
-
-        int clockTime = state.getMap().getClockTime();
-        int activeTeam = draft.getActiveTeam();
-
-        // Во время драфта игровые часы ещё не идут (clock_time == 0), поэтому по знаку clock_time
-        // фазу определять нельзя. Драфт идёт, пока кто-то из команд (2 = Radiant, 3 = Dire) делает пик/бан.
-        String matchState;
-        if (activeTeam == 2 || activeTeam == 3) matchState = "HERO_SELECTION";
-        else if (clockTime < 0) matchState = "PRE_GAME";
-        else if (clockTime > 0) matchState = "GAME_IN_PROGRESS";
-        else matchState = "HERO_SELECTION";
-
-        // Используем radiantDraft и direDraft
-        var radDraft = draft.getRadiantDraft();
-        var dirDraft = draft.getDireDraft();
-
-        List<DraftPayload.HeroDto> radPicks = extractHeroes(radDraft != null ? radDraft.getPicks() : null);
-        List<DraftPayload.HeroDto> radBans = extractHeroes(radDraft != null ? radDraft.getBans() : null);
-        List<DraftPayload.HeroDto> dirPicks = extractHeroes(dirDraft != null ? dirDraft.getPicks() : null);
-        List<DraftPayload.HeroDto> dirBans = extractHeroes(dirDraft != null ? dirDraft.getBans() : null);
-
-        int activeTime = draft.getActiveTeamTimeRemaining();
-        // Резервное время: берём из драфта, если библиотека его отдаёт; иначе стандартные 130 секунд
-        int radBonus = readInt(draft, DEFAULT_BONUS_TIME, "getRadiantBonusTime", "getBonusTimeRadiant");
-        int direBonus = readInt(draft, DEFAULT_BONUS_TIME, "getDireBonusTime", "getBonusTimeDire");
-
-        DraftPayload.DraftData draftData = new DraftPayload.DraftData(
-                activeTeam,
-                activeTime,
-                radBonus,
-                direBonus,
-                new DraftPayload.TeamData(radPicks, radBans),
-                new DraftPayload.TeamData(dirPicks, dirBans)
-        );
-
-        return new DraftPayload(new DraftPayload.MatchInfo(matchState, clockTime), draftData);
-    }
-
-    private static final int DEFAULT_BONUS_TIME = 130;
-
-    /** Читает int-геттер через рефлексию (в разных версиях библиотеки поле может называться по-разному). */
-    private static int readInt(Object target, int fallback, String... getters) {
-        for (String name : getters) {
-            try {
-                Object v = target.getClass().getMethod(name).invoke(target);
-                if (v instanceof Number n) return n.intValue();
-            } catch (ReflectiveOperationException ignored) {
-                // метода нет — пробуем следующее имя
-            }
-        }
-        return fallback;
-    }
-
-    private List<DraftPayload.HeroDto> extractHeroes(List<DraftHero> heroes) {
-        if (heroes == null) return new ArrayList<>();
-        return heroes.stream()
-                .filter(h -> h.getId() > 0)
-                .map(h -> {
-                    String slug = HERO_SLUGS.getOrDefault(h.getId(), "default");
-                    return new DraftPayload.HeroDto(slug, slug);
-                })
-                .collect(Collectors.toList());
-    }
-
-    private void saveSnapshot(SpectatingGameState state) {
-        var map = state.getMap();
-        if (map == null) return;
-
+    private void saveSnapshot(int clockTime, int gameTime, boolean daytime, String winTeam) {
         GameSnapshot snapshot = new GameSnapshot(
-                null,
-                map.getClockTime(),
-                map.getGameTime(),
-                map.isDaytime(),
-                map.getWinningTeam() != null ? map.getWinningTeam().name() : null,
-                LocalDateTime.now(ZoneOffset.UTC)
+                null, clockTime, gameTime, daytime, winTeam, LocalDateTime.now(ZoneOffset.UTC)
         );
         snapshotRepository.save(snapshot);
     }
 
-    private OverlayState buildOverlayState(SpectatingGameState state) {
+    private OverlayState buildOverlayState(JsonNode root) {
         List<HeroState> radiantHeroes = new ArrayList<>();
         List<HeroState> direHeroes = new ArrayList<>();
         double radiantEco = 0;
         double direEco = 0;
 
-        Map<String, List<SpectatedPlayer>> playersMap = state.getPlayers();
-        Map<String, SpectatedHero> heroesMap = state.getHeroes();
+        JsonNode mapNode = root.path("map");
+        JsonNode heroesNode = root.path("heroes");
+        JsonNode playersNode = root.path("players");
+        JsonNode itemsNode = root.path("items");
+        
+        // Кто в фокусе камеры?
+        String observedSteamId = root.path("player").path("steamid").asText(null);
 
-        if (playersMap != null && heroesMap != null) {
-            for (Map.Entry<String, List<SpectatedPlayer>> entry : playersMap.entrySet()) {
-                String teamName = entry.getKey();
-                List<SpectatedPlayer> teamPlayers = entry.getValue();
-                if (teamPlayers == null) continue;
-
-                boolean isRadiant = "radiant".equalsIgnoreCase(teamName) || "team2".equalsIgnoreCase(teamName);
-
-                for (int i = 0; i < teamPlayers.size(); i++) {
-                    SpectatedPlayer p = teamPlayers.get(i);
-                    int heroIndex = isRadiant ? i : (i + 5);
-                    SpectatedHero hero = heroesMap.get("player" + heroIndex);
-
-                    String playerName = p.getName();
-                    if (playerName == null || playerName.isBlank() || "null".equals(playerName)) {
-                        playerName = "Player " + heroIndex;
-                    }
-
-                    double netWorth = p.getNetWorth();
-                    HeroState heroState = mapHero(playerName, hero);
-
-                    if (isRadiant) {
-                        radiantHeroes.add(heroState);
-                        radiantEco += netWorth;
-                    } else {
-                        direHeroes.add(heroState);
-                        direEco += netWorth;
-                    }
-                }
+        // Radiant
+        JsonNode radiantPlayers = playersNode.path("radiant");
+        if (radiantPlayers.isArray()) {
+            for (int i = 0; i < radiantPlayers.size(); i++) {
+                JsonNode p = radiantPlayers.get(i);
+                JsonNode h = heroesNode.path("player" + i);
+                JsonNode items = itemsNode.path("player" + i);
+                
+                HeroState hs = mapHero(p, h, items, observedSteamId);
+                radiantHeroes.add(hs);
+                radiantEco += p.path("net_worth").asDouble(0);
             }
         }
 
-        var map = state.getMap();
-        int radiantScore = map.getRadiantScore();
-        int direScore = map.getDireScore();
+        // Dire
+        JsonNode direPlayers = playersNode.path("dire");
+        if (direPlayers.isArray()) {
+            for (int i = 0; i < direPlayers.size(); i++) {
+                JsonNode p = direPlayers.get(i);
+                int heroIndex = i + 5;
+                JsonNode h = heroesNode.path("player" + heroIndex);
+                JsonNode items = itemsNode.path("player" + heroIndex);
+                
+                HeroState hs = mapHero(p, h, items, observedSteamId);
+                direHeroes.add(hs);
+                direEco += p.path("net_worth").asDouble(0);
+            }
+        }
 
         return new OverlayState(
-                map.getClockTime(),
-                map.isDaytime(),
-                radiantScore,
-                direScore,
+                mapNode.path("clock_time").asInt(0),
+                mapNode.path("daytime").asBoolean(true),
+                mapNode.path("radiant_score").asInt(0),
+                mapNode.path("dire_score").asInt(0),
                 radiantEco,
                 direEco,
                 radiantHeroes,
@@ -234,31 +158,77 @@ public class GameStatePersistenceService {
         );
     }
 
-    private HeroState mapHero(String playerName, SpectatedHero hero) {
-        int hpPercent = 0;
-        int mpPercent = 0;
-        int level = 0;
-        boolean alive = false;
-        int respawnTimer = 0;
-        String heroName = "default";
+    private HeroState mapHero(JsonNode player, JsonNode hero, JsonNode items, String observedSteamId) {
+        String playerName = player.path("name").asText("Player");
+        String steamId = player.path("steamid").asText("");
+        boolean observed = observedSteamId != null && observedSteamId.equals(steamId);
 
-        if (hero != null) {
-            heroName = hero.getName();
-            hpPercent = hero.getHealthPercent();
-            mpPercent = hero.getManaPercent();
-            level = hero.getLevel();
-            alive = hero.isAlive();
-            respawnTimer = hero.getRespawnTimer();
+        String heroName = hero.path("name").asText("default");
+        int level = hero.path("level").asInt(0);
+        int hpPercent = hero.path("health_percent").asInt(0);
+        int manaPercent = hero.path("mana_percent").asInt(0);
+        boolean alive = hero.path("alive").asBoolean(false);
+        int respawnTimer = hero.path("respawn_seconds").asInt(0);
+
+        Integer kills = player.path("kills").asInt(0);
+        Integer deaths = player.path("deaths").asInt(0);
+        Integer assists = player.path("assists").asInt(0);
+        Integer gpm = player.path("gpm").asInt(0);
+        Integer netWorth = player.path("net_worth").asInt(0);
+
+        List<Integer> itemsList = new ArrayList<>();
+        for (int s = 0; s < 6; s++) {
+            itemsList.add(items.path("slot" + s).asInt(0));
         }
 
         return new HeroState(
-                playerName,
-                heroName,
-                level,
-                hpPercent,
-                mpPercent,
-                alive,
-                respawnTimer
+                playerName, heroName, level, hpPercent, manaPercent, alive, respawnTimer,
+                kills, deaths, assists, gpm, netWorth, itemsList, observed
         );
+    }
+
+    private DraftPayload buildDraftPayload(JsonNode root) {
+        JsonNode draftNode = root.path("draft");
+        if (draftNode.isMissingNode()) return null;
+
+        JsonNode mapNode = root.path("map");
+        int clockTime = mapNode.path("clock_time").asInt(0);
+        int activeTeam = draftNode.path("active_team").asInt(0);
+
+        String matchState;
+        if (activeTeam == 2 || activeTeam == 3) matchState = "HERO_SELECTION";
+        else if (clockTime < 0) matchState = "PRE_GAME";
+        else if (clockTime > 0) matchState = "GAME_IN_PROGRESS";
+        else matchState = "HERO_SELECTION";
+
+        List<DraftPayload.HeroDto> radPicks = extractHeroes(draftNode.path("team2").path("pick"));
+        List<DraftPayload.HeroDto> radBans = extractHeroes(draftNode.path("team2").path("ban"));
+        List<DraftPayload.HeroDto> dirPicks = extractHeroes(draftNode.path("team3").path("pick"));
+        List<DraftPayload.HeroDto> dirBans = extractHeroes(draftNode.path("team3").path("ban"));
+
+        int activeTime = draftNode.path("active_team_time_remaining").asInt(0);
+        int radBonus = draftNode.path("team2").path("bonus_time").asInt(DEFAULT_BONUS_TIME);
+        int direBonus = draftNode.path("team3").path("bonus_time").asInt(DEFAULT_BONUS_TIME);
+
+        DraftPayload.DraftData draftData = new DraftPayload.DraftData(
+                activeTeam, activeTime, radBonus, direBonus,
+                new DraftPayload.TeamData(radPicks, radBans),
+                new DraftPayload.TeamData(dirPicks, dirBans)
+        );
+
+        return new DraftPayload(new DraftPayload.MatchInfo(matchState, clockTime), draftData);
+    }
+
+    private List<DraftPayload.HeroDto> extractHeroes(JsonNode arr) {
+        List<DraftPayload.HeroDto> list = new ArrayList<>();
+        if (!arr.isArray()) return list;
+        for (JsonNode node : arr) {
+            int id = node.asInt(0);
+            if (id > 0) {
+                String slug = HERO_SLUGS.getOrDefault(id, "default");
+                list.add(new DraftPayload.HeroDto(slug, slug));
+            }
+        }
+        return list;
     }
 }

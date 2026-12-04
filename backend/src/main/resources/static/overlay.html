@@ -2,331 +2,255 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Dota 2 Sea Overlay</title>
+<title>Dota 2 Top Overlay</title>
 <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
 <style>
   :root{
-    --sea-deep:#04141f;
-    --sea-dark:#062b3d;
-    --sea-mid:#0a3f57;
-    --sea-glow:#19b6d6;
-    --sea-cyan:#5ff0ff;
-    --sea-line:rgba(95,240,255,.45);
-    --radiant:#3ddc97;
-    --dire:#ff5a5a;
-    --text:#dff8ff;
+    --radiant-accent: #7de8cf;
+    --dire-accent: #ff6b6b;
+    --bg-dark: #121820;
+    --bg-panel: #1b242e;
+    --text-main: #f0f4f8;
+    --text-muted: #8899a6;
+    --hp: #3ddc97;
+    --mana: #3282cd;
   }
   *{box-sizing:border-box}
   html,body{
     margin:0;padding:0;width:1920px;height:1080px;
     background:transparent;overflow:hidden;
-    font-family:"Segoe UI",Roboto,Arial,sans-serif;
-    color:var(--text);
+    font-family:"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color:var(--text-main);
     user-select:none;
   }
-  .hidden{display:none!important}
 
-  /* ---------- ОБЩАЯ ПАНЕЛЬ ---------- */
-  .panel{
-    background:linear-gradient(180deg,rgba(6,43,61,.92) 0%,rgba(4,20,31,.95) 100%);
-    border:1px solid var(--sea-line);
-    box-shadow:0 0 18px rgba(25,182,214,.35), inset 0 0 22px rgba(25,182,214,.12);
-    backdrop-filter:blur(4px);
+  #top-bar-container {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6));
+    transition: opacity 0.4s;
   }
-  .clip{
-    clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
-  }
+  #top-bar-container.stale { opacity: 0; }
 
-  /* ============================================================
-     ВЕРХНЯЯ ПАНЕЛЬ
-     ============================================================ */
-  #topbar{
-    position:absolute;top:24px;left:50%;transform:translateX(-50%);
-    display:flex;align-items:stretch;gap:0;
-    width:1320px;height:92px;
+  .picks-container { display: flex; gap: 4px; height: 42px; }
+  .picks-container.radiant {
+    background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(20,30,40,0.8) 100%);
+    padding: 4px 4px 4px 12px;
+    clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%);
+    border-left: 2px solid var(--radiant-accent);
   }
+  .picks-container.dire {
+    background: linear-gradient(270deg, rgba(0,0,0,0) 0%, rgba(20,30,40,0.8) 100%);
+    padding: 4px 12px 4px 4px;
+    clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 100%, 0 100%);
+    border-right: 2px solid var(--dire-accent);
+  }
+  .pick-hero {
+    width: 56px; height: 34px; background: #000;
+    border-radius: 2px; overflow: hidden; position: relative;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .pick-hero img { width: 100%; height: 100%; object-fit: cover; }
+  .pick-hero.empty { opacity: 0.3; background: #222; }
+  .pick-hero.dead { filter: grayscale(1) brightness(0.5); }
 
-  /* Пики Radiant */
-  .picks{
-    display:flex;gap:6px;padding:8px 12px;align-items:center;
-    width:340px;
+  .center-panel {
+    background: #151d26; height: 56px;
+    display: flex; align-items: center; padding: 0 10px;
+    border-bottom: 3px solid #2a384a;
+    border-top: 1px solid #33475e;
   }
-  .picks.radiant{justify-content:flex-end;
-    border-left:3px solid var(--radiant);
+  .score-team { font-size: 26px; font-weight: 700; width: 40px; text-align: center; }
+  .score-team.radiant { color: var(--radiant-accent); }
+  .score-team.dire { color: var(--dire-accent); }
+  .mid-divider {
+    display: flex; flex-direction: column; align-items: center;
+    margin: 0 12px; width: 80px;
   }
-  .picks.dire{justify-content:flex-start;
-    border-right:3px solid var(--dire);
+  .timer-row {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 18px; font-weight: 600; color: #fff; line-height: 1;
   }
-  .pick{
-    width:56px;height:34px;border-radius:3px;
-    background:rgba(0,0,0,.5);
-    border:1px solid rgba(95,240,255,.25);
-    overflow:hidden;position:relative;
-    transition:opacity .25s;
+  .day-icon { font-size: 14px; color: #ffe9a8; }
+  .night .day-icon { color: #8fb5ff; }
+  .econ-row {
+    font-size: 11px; color: var(--text-muted);
+    margin-top: 4px; display: flex; justify-content: center; gap: 6px;
   }
-  .pick img{width:100%;height:100%;object-fit:cover;display:block}
-  .pick.empty{opacity:.35}
-  .pick.dead{filter:grayscale(1) brightness(.6)}
+  #econ-bar {
+    width: 100%; height: 3px; background: rgba(255,255,255,0.1);
+    margin-top: 4px; display: flex; border-radius: 2px; overflow: hidden;
+  }
+  #econ-bar .r-fill { height: 100%; background: var(--radiant-accent); transition: width 0.3s; }
+  #econ-bar .d-fill { height: 100%; background: var(--dire-accent); transition: width 0.3s; }
 
-  /* Центральный блок: счёт + таймер */
-  .scoreboard{
-    flex:0 0 440px;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    padding:0 20px;
-    position:relative;
+  #player-panel {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: stretch; width: 900px; height: 150px;
+    background: linear-gradient(180deg, rgba(18,24,32,0.85) 0%, rgba(10,14,20,0.95) 100%);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 4px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5); overflow: hidden;
+    opacity: 0; transition: opacity 0.4s;
   }
-  .scoreboard::before,.scoreboard::after{
-    content:"";position:absolute;top:14px;bottom:14px;width:1px;
-    background:linear-gradient(180deg,transparent,var(--sea-line),transparent);
+  #player-panel.visible { opacity: 1; }
+  .player-hero-block { display: flex; flex: 1; padding: 12px 20px; gap: 20px; }
+  .hero-portrait {
+    width: 110px; height: 110px; border-radius: 4px;
+    border: 2px solid var(--radiant-accent); overflow: hidden;
+    position: relative; box-shadow: 0 0 10px rgba(125, 232, 207, 0.3);
+    background: #000;
   }
-  .scoreboard::before{left:0}
-  .scoreboard::after{right:0}
-
-  .score-row{
-    display:flex;align-items:center;gap:16px;font-weight:800;
-    font-size:34px;line-height:1;
-    text-shadow:0 0 10px rgba(95,240,255,.6);
-    font-variant-numeric:tabular-nums;
+  .hero-portrait img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-portrait.dead img { filter: grayscale(1) brightness(0.5); }
+  .portrait-bottom {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.8); display: flex;
+    justify-content: space-between; align-items: center; padding: 2px 8px;
   }
-  .score-radiant{color:var(--radiant)}
-  .score-dire{color:var(--dire)}
-  .score-sep{color:var(--sea-cyan);font-size:22px;opacity:.8}
-
-  .timer{
-    display:flex;align-items:center;gap:10px;margin-top:4px;
-    font-size:22px;font-weight:700;
-    color:var(--sea-cyan);letter-spacing:1px;
-    text-shadow:0 0 8px rgba(95,240,255,.55);
+  .hero-level { font-size: 16px; font-weight: 800; color: #fff; }
+  .respawn-overlay {
+    position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center;
+    font-size: 32px; font-weight: 800; color: #ff6b6b;
+    background: rgba(0,0,0,0.6);
   }
-  .timer .icon{font-size:18px}
-  .game-time{
-    margin-left:8px;font-size:12px;opacity:.8;color:var(--text);
+  .hero-stats { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .name-row { display: flex; align-items: baseline; gap: 10px; }
+  .hero-name {
+    font-size: 20px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--radiant-accent);
   }
-
-  /* ============================================================
-     НИЖНЯЯ ПАНЕЛЬ: карточка игрока
-     ============================================================ */
-  #player-panel{
-    position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
-    display:flex;align-items:stretch;gap:10px;
-    width:1180px;height:138px;
+  .player-name { font-size: 14px; color: var(--text-muted); }
+  .bars-container { display: flex; flex-direction: column; gap: 6px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; }
+  .bar-bg {
+    flex: 1; height: 16px; background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.1); position: relative; border-radius: 2px;
   }
-
-  /* Команда/мини-блок героя */
-  .hero-block{
-    width:520px;display:flex;align-items:center;gap:12px;
-    padding:10px 14px;
-    background:linear-gradient(90deg,rgba(10,63,87,.9),rgba(4,20,31,.95));
+  .bar-fill { height: 100%; transition: width 0.2s; }
+  .bar-fill.hp { background: linear-gradient(90deg, #1fbf7a, var(--hp)); }
+  .bar-fill.mp { background: linear-gradient(90deg, #1a6ed6, var(--mana)); }
+  .bar-text {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 12px; font-weight: 700;
+    color: #fff; text-shadow: 1px 1px 2px #000;
   }
-  .hero-block::before{
-    content:"";position:absolute;left:0;top:0;bottom:0;width:4px;
-    background:var(--radiant);
-    box-shadow:0 0 12px var(--radiant);
+  .bar-regen { font-size: 12px; color: var(--hp); width: 30px; text-align: right; }
+  .bar-regen.mp-color { color: var(--mana); }
+  .stats-row { display: flex; gap: 16px; font-size: 14px; font-weight: 600; color: #b0c0d0; }
+  .stats-row b { color: #fff; }
+  .items-block {
+    display: grid; grid-template-columns: repeat(3, 40px);
+    grid-auto-rows: 40px; gap: 4px; align-content: center;
+    padding: 0 20px; background: rgba(0,0,0,0.3);
+    border-left: 1px solid rgba(255,255,255,0.05);
   }
-
-  .hero-portrait{
-    width:88px;height:88px;border-radius:50%;
-    border:2px solid var(--sea-cyan);
-    box-shadow:0 0 14px rgba(95,240,255,.5), inset 0 0 10px rgba(0,0,0,.6);
-    overflow:hidden;flex:0 0 auto;position:relative;
+  .item-slot {
+    background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 2px; overflow: hidden; position: relative;
   }
-  .hero-portrait img{width:100%;height:100%;object-fit:cover;display:block}
-  .hero-portrait.dead img{filter:grayscale(1) brightness(.5)}
-
-  .hero-meta{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
-  .hero-name-row{display:flex;align-items:center;gap:8px}
-  .hero-name{
-    font-size:17px;font-weight:800;letter-spacing:.5px;
-    color:var(--sea-cyan);text-transform:uppercase;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-    text-shadow:0 0 8px rgba(95,240,255,.5);
-  }
-  .player-name{font-size:12px;color:#9fd9e8;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .level{
-    position:absolute;left:8px;bottom:2px;
-    background:var(--sea-dark);border:1px solid var(--sea-cyan);
-    color:var(--sea-cyan);font-size:11px;font-weight:800;
-    border-radius:10px;padding:1px 7px;
-    box-shadow:0 0 8px rgba(95,240,255,.5);
-  }
-
-  /* HP / MP полоски */
-  .bars{display:flex;flex-direction:column;gap:5px;margin-top:2px}
-  .bar{
-    height:16px;border-radius:2px;position:relative;overflow:hidden;
-    background:rgba(0,0,0,.55);border:1px solid rgba(95,240,255,.25);
-  }
-  .bar .fill{
-    position:absolute;left:0;top:0;bottom:0;width:100%;
-    transition:width .15s linear;
-  }
-  .bar .text{
-    position:absolute;left:8px;top:50%;transform:translateY(-50%);
-    font-size:10px;font-weight:700;color:#fff;
-    text-shadow:0 1px 2px rgba(0,0,0,.9);letter-spacing:.4px;
-  }
-  .bar .right{
-    left:auto;right:8px;color:#cfefff;font-weight:600;
-  }
-  .bar.hp .fill{background:linear-gradient(90deg,#1fbf7a,#3ddc97)}
-  .bar.mp .fill{background:linear-gradient(90deg,#1a8fd6,#5ff0ff)}
-
-  /* Статы */
-  .stats{
-    display:flex;gap:10px;margin-top:2px;
-    font-size:12px;color:#bfeaf5;
-  }
-  .stats span b{color:var(--sea-cyan)}
-
-  /* Правая часть: предметы */
-  .items-block{
-    flex:0 0 auto;display:flex;align-items:center;gap:14px;
-    padding:10px 16px;
-    background:linear-gradient(270deg,rgba(10,63,87,.9),rgba(4,20,31,.95));
-  }
-  .items-grid{
-    display:grid;grid-template-columns:repeat(3,42px);grid-auto-rows:42px;
-    gap:5px;
-  }
-  .item{
-    width:42px;height:42px;border-radius:3px;
-    background:rgba(0,0,0,.55);
-    border:1px solid rgba(95,240,255,.25);
-    overflow:hidden;position:relative;
-  }
-  .item img{width:100%;height:100%;object-fit:cover;display:block}
-  .item.empty{opacity:.35}
-  .item .cd{
-    position:absolute;inset:0;background:rgba(0,0,0,.7);
-    color:var(--sea-cyan);font-size:13px;font-weight:800;
-    display:flex;align-items:center;justify-content:center;
-  }
-
-  /* Смерть-оверлей */
-  .respawn{
-    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    background:rgba(4,20,31,.85);
-    font-size:22px;font-weight:800;color:#ff7676;
-    letter-spacing:1px;
-  }
+  .item-slot img { width: 100%; height: 100%; object-fit: cover; }
+  .item-slot.empty { opacity: 0.3; }
 </style>
 </head>
 <body>
 
-<!-- ================= ВЕРХНЯЯ ПАНЕЛЬ ================= -->
-<div id="topbar" class="panel clip">
-  <!-- Пики Radiant -->
-  <div class="picks radiant" id="picks-radiant"></div>
-
-  <!-- Центр: счёт + таймер -->
-  <div class="scoreboard">
-    <div class="score-row">
-      <span class="score-radiant" id="score-radiant">0</span>
-      <span class="score-sep">—</span>
-      <span class="score-dire" id="score-dire">0</span>
+<div id="top-bar-container">
+  <div class="picks-container radiant" id="picks-radiant"></div>
+  <div class="center-panel">
+    <div class="score-team radiant" id="score-radiant">0</div>
+    <div class="mid-divider">
+      <div class="timer-row">
+        <span class="day-icon" id="day-icon">☾</span>
+        <span id="timer">00:00</span>
+      </div>
+      <div class="econ-row"><span id="econ-text">Ровно</span></div>
+      <div id="econ-bar">
+        <div class="r-fill" id="econ-r" style="width:50%"></div>
+        <div class="d-fill" id="econ-d" style="width:50%"></div>
+      </div>
     </div>
-    <div class="timer">
-      <span class="icon" id="day-icon">☀</span>
-      <span id="timer">00:00</span>
-      <span class="game-time" id="economy"></span>
-    </div>
+    <div class="score-team dire" id="score-dire">0</div>
   </div>
-
-  <!-- Пики Dire -->
-  <div class="picks dire" id="picks-dire"></div>
+  <div class="picks-container dire" id="picks-dire"></div>
 </div>
 
-<!-- ================= НИЖНЯЯ ПАНЕЛЬ ИГРОКА ================= -->
-<div id="player-panel" class="hidden">
-  <div class="hero-block clip panel">
+<div id="player-panel">
+  <div class="player-hero-block">
     <div class="hero-portrait" id="hero-portrait">
-      <img id="hero-img" alt="">
-      <div class="level" id="hero-level">1</div>
+      <img id="hero-img" alt="Hero">
+      <div class="respawn-overlay" id="respawn-overlay" style="display:none;">0</div>
+      <div class="portrait-bottom">
+        <span class="hero-level" id="hero-level">1</span>
+      </div>
     </div>
-    <div class="hero-meta">
-      <div class="hero-name-row">
-        <span class="hero-name" id="hero-name">PHOENIX</span>
-        <span class="player-name" id="player-name">Resilience</span>
+    <div class="hero-stats">
+      <div class="name-row">
+        <span class="hero-name" id="hero-name">—</span>
+        <span class="player-name" id="player-name"></span>
       </div>
-      <div class="bars">
-        <div class="bar hp">
-          <div class="fill" id="hp-fill"></div>
-          <span class="text" id="hp-text">0 / 0</span>
-          <span class="text right" id="hp-regen">+0.0</span>
+      <div class="bars-container">
+        <div class="bar-row">
+          <div class="bar-bg">
+            <div class="bar-fill hp" id="hp-fill" style="width:100%"></div>
+            <div class="bar-text" id="hp-text">100%</div>
+          </div>
+          <div class="bar-regen" id="hp-regen">+0.0</div>
         </div>
-        <div class="bar mp">
-          <div class="fill" id="mp-fill"></div>
-          <span class="text" id="mp-text">0 / 0</span>
-          <span class="text right" id="mp-regen">+0.0</span>
+        <div class="bar-row">
+          <div class="bar-bg">
+            <div class="bar-fill mp" id="mp-fill" style="width:100%"></div>
+            <div class="bar-text" id="mp-text">100%</div>
+          </div>
+          <div class="bar-regen mp-color" id="mp-regen">+0.0</div>
         </div>
       </div>
-      <div class="stats">
+      <div class="stats-row">
         <span>У/С/П: <b id="kda">0 / 0 / 0</b></span>
-        <span>Д/К/НО: <b id="gpm">0 / 0</b></span>
+        <span>GPM/НВ: <b id="gpm-nw">0 / 0k</b></span>
       </div>
     </div>
   </div>
-
-  <div class="items-block clip panel">
-    <div class="items-grid" id="items-grid"></div>
-  </div>
+  <div class="items-block" id="items-grid"></div>
 </div>
 
 <script>
-/* ================================================================
-   КОНСТАНТЫ
-   ================================================================ */
 const CDN_HEROES = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/';
 const CDN_ITEMS  = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/';
-const STALE_TIMEOUT = 5000; // мс — скрыть оверлей, если данных нет
+const STALE_TIMEOUT = 5000;
+const $ = id => document.getElementById(id);
 
-/* Префикс npc_dota_hero_ → slug */
-const heroSlug = (n='') => n.replace('npc_dota_hero_', '').toLowerCase();
-
-/* Простейший маппинг id предмета → имя (для демо/популярных).
-   Полный список — https://raw.githubusercontent.com/odota/dotaconstants/master/build/items.json */
 const ITEM_NAMES = {
-  1:'blink', 29:'black_king_bar', 36:'magic_wand', 41:'phase_boots',
-  50:'travel_boots', 63:'power_treads', 65:'hand_of_midas', 75:'wraith_band',
-  88:'smoke_of_deceit', 90:'invis_sword', 108:'aghanims_scepter', 116:'black_king_bar',
-  127:'diffusal_blade', 145:'solar_crest', 152:'butterfly', 156:'satanic',
-  163:'ethereal_blade', 168:'refresher_orb', 169:'sange_and_yasha',
-  174:'travel_boots_2', 178:'blade_mail', 250:'heart', 254:'travel_boots_2'
+  1:'blink', 29:'black_king_bar', 36:'magic_wand', 41:'phase_boots', 50:'travel_boots',
+  63:'power_treads', 65:'hand_of_midas', 75:'wraith_band', 88:'smoke_of_deceit',
+  90:'invis_sword', 108:'aghanims_scepter', 127:'diffusal_blade', 145:'solar_crest',
+  152:'butterfly', 156:'satanic', 163:'ethereal_blade', 168:'refresher_orb',
+  169:'sange_and_yasha', 174:'travel_boots_2', 178:'blade_mail', 250:'heart',
+  254:'travel_boots_2'
 };
+
+const heroSlug = n => String(n || '').replace('npc_dota_hero_', '').toLowerCase();
 const itemSlug = id => ITEM_NAMES[+id] || ('item_' + id);
 const itemImg  = id => id ? `${CDN_ITEMS}${itemSlug(id)}.png` : '';
-
-/* ================================================================
-   DOM
-   ================================================================ */
-const $ = id => document.getElementById(id);
-const els = {
-  scoreR: $('score-radiant'), scoreD: $('score-dire'),
-  timer: $('timer'), dayIcon: $('day-icon'), economy: $('economy'),
-  picksR: $('picks-radiant'), picksD: $('picks-dire'),
-  panel: $('player-panel'),
-  heroImg: $('hero-img'), heroName: $('hero-name'), playerName: $('player-name'),
-  heroLevel: $('hero-level'), portrait: $('hero-portrait'),
-  hpFill: $('hp-fill'), hpText: $('hp-text'), hpRegen: $('hp-regen'),
-  mpFill: $('mp-fill'), mpText: $('mp-text'), mpRegen: $('mp-regen'),
-  kda: $('kda'), gpm: $('gpm'),
-  items: $('items-grid'),
+const fmtTime  = sec => {
+  const s = Math.abs(sec | 0);
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 };
 
-/* ================================================================
-   ПИКИ
-   ================================================================ */
-function renderPicks(container, heroes, team){
+function renderPicks(container, heroes) {
   const frag = document.createDocumentFragment();
-  for (let i = 0; i < 5; i++){
-    const h = heroes[i];
+  for (let i = 0; i < 5; i++) {
+    const h = heroes?.[i];
     const div = document.createElement('div');
-    div.className = 'pick' + (h ? '' : ' empty');
-    if (h){
+    div.className = 'pick-hero' + (h ? '' : ' empty');
+    if (h) {
       const img = document.createElement('img');
       img.src = CDN_HEROES + heroSlug(h.heroName) + '.png';
-      img.alt = h.heroName || '';
       if (!h.alive) div.classList.add('dead');
       div.appendChild(img);
     }
@@ -335,144 +259,135 @@ function renderPicks(container, heroes, team){
   container.replaceChildren(frag);
 }
 
-/* ================================================================
-   ОТРИСОВКА ВЕРХА / ИГРОКА
-   ================================================================ */
-function fmtTime(sec){
-  const s = Math.abs(sec | 0);
-  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
-}
-
-/* Какой герой в фокусе снизу?
-   GSI через сервер шлёт всех героев — выберем того, кто соответствует
-   наблюдаемому игроку. Здесь эвристика: игрок с наибольшим уровнем/HP,
-   иначе первый Radiant. Замените на свой выбор (по нику / индексу). */
-function pickFocusedHero(state){
-  const all = [...(state.radiantHeroes||[]), ...(state.direHeroes||[])];
+function pickObservedHero(state) {
+  const all = [...(state.radiantHeroes || []), ...(state.direHeroes || [])];
   if (!all.length) return null;
-  // 1) живой и с максимальным уровнем среди Radiant
-  const rad = state.radiantHeroes || [];
-  const alive = rad.filter(h => h.alive);
-  if (alive.length) return alive.sort((a,b)=>b.level-a.level)[0];
-  return all[0];
+  const observed = all.find(h => h.observed === true);
+  if (observed) return observed;
+  return all.find(h => h.alive) || all[0];
 }
 
-let lastOverlayAt = 0;
+function renderItems(items) {
+  const grid = $('items-grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const id = items?.[i] ?? 0;
+    const isEmpty = !id || id === 0;
+    const div = document.createElement('div');
+    div.className = 'item-slot' + (isEmpty ? ' empty' : '');
+    if (!isEmpty) {
+      const img = document.createElement('img');
+      img.src = itemImg(id);
+      img.onerror = () => { div.classList.add('empty'); img.remove(); };
+      div.appendChild(img);
+    }
+    grid.appendChild(div);
+  }
+}
 
-function updateOverlay(state){
-  lastOverlayAt = Date.now();
-  $('topbar').classList.remove('hidden');
+let lastUpdate = 0;
 
-  /* Счёт */
-  els.scoreR.textContent = state.radiantScore ?? 0;
-  els.scoreD.textContent = state.direScore ?? 0;
+function updateOverlay(state) {
+  lastUpdate = Date.now();
+  $('top-bar-container').classList.remove('stale');
 
-  /* Таймер + день/ночь */
-  els.timer.textContent = fmtTime(state.gameTime ?? 0);
-  els.dayIcon.textContent = state.daytime ? '☀' : '☾';
-  els.dayIcon.style.color = state.daytime ? '#ffd75e' : '#9fd9ff';
+  // Счет
+  $('score-radiant').textContent = state.radiantScore ?? 0;
+  $('score-dire').textContent = state.direScore ?? 0;
 
-  /* Экономика */
+  // Время
+  $('timer').textContent = fmtTime(state.gameTime ?? 0);
+  $('day-icon').textContent = state.daytime ? '☀' : '☾';
+  document.body.classList.toggle('night', state.daytime === false);
+
+  // Экономика
   const rEco = state.radiantEconomy ?? 0;
   const dEco = state.direEconomy ?? 0;
-  els.economy.textContent = `${(rEco/1000).toFixed(1)}k / ${(dEco/1000).toFixed(1)}k`;
+  const tot = rEco + dEco;
+  const rPct = tot ? (rEco / tot * 100) : 50;
 
-  /* Пики */
-  renderPicks(els.picksR, state.radiantHeroes || []);
-  renderPicks(els.picksD, state.direHeroes || []);
+  $('econ-r').style.width = rPct + '%';
+  $('econ-d').style.width = (100 - rPct) + '%';
 
-  /* Карточка игрока */
-  const hero = pickFocusedHero(state);
-  if (!hero){ els.panel.classList.add('hidden'); return; }
-  renderHero(hero);
+  const diff = Math.abs(rEco - dEco) / 1000;
+  $('econ-text').textContent = diff > 0.1 ? `${diff.toFixed(1)}k` : 'Ровно';
+  $('econ-text').style.color = rEco > dEco ? 'var(--radiant-accent)' : (dEco > rEco ? 'var(--dire-accent)' : '#fff');
+
+  // Пики
+  renderPicks($('picks-radiant'), state.radiantHeroes || []);
+  renderPicks($('picks-dire'), state.direHeroes || []);
+
+  // Карточка игрока
+  const hero = pickObservedHero(state);
+  if (hero) {
+    renderHeroCard(hero);
+    $('player-panel').classList.add('visible');
+  } else {
+    $('player-panel').classList.remove('visible');
+  }
 }
 
-function renderHero(h){
-  els.panel.classList.remove('hidden');
-
-  /* Имя */
+function renderHeroCard(h) {
   const slug = heroSlug(h.heroName);
-  els.heroName.textContent = slug.replace(/_/g,' ').toUpperCase() || '—';
-  els.playerName.textContent = h.name || '';
-  els.heroLevel.textContent = h.level ?? '?';
 
-  /* Портрет */
-  if (slug) els.heroImg.src = CDN_HEROES + slug + '.png';
-  els.portrait.classList.toggle('dead', !h.alive);
+  $('hero-name').textContent = slug.replace(/_/g, ' ').toUpperCase() || 'НЕИЗВЕСТНО';
+  $('player-name').textContent = h.name || '';
+  $('hero-level').textContent = h.level ?? '?';
 
-  /* HP / MP */
-  const hp = h.hpPercent ?? 0, mp = h.manaPercent ?? 0;
-  els.hpFill.style.width = hp + '%';
-  els.mpFill.style.width = mp + '%';
-  els.hpText.textContent = `${Math.round(hp)}%`;
-  els.mpText.textContent = `${Math.round(mp)}%`;
+  if (slug) $('hero-img').src = CDN_HEROES + slug + '.png';
 
-  /* KDA / экономика (если сервер добавит поля в HeroState) */
-  els.kda.textContent  = h.kills !== undefined
-    ? `${h.kills} / ${h.deaths} / ${h.assists}` : '— / — / —';
-  els.gpm.textContent  = (h.gpm ?? h.netWorth) !== undefined
-    ? `${h.gpm ?? 0} / ${Math.round((h.netWorth??0)/1000)}k` : '— / —';
+  const isDead = !h.alive;
+  $('hero-portrait').classList.toggle('dead', isDead);
+  $('respawn-overlay').style.display = isDead ? 'flex' : 'none';
+  if (isDead) $('respawn-overlay').textContent = h.respawnTimer ?? 0;
 
-  /* Мёртв — таймер респавна поверх портрета */
-  const oldResp = document.querySelector('.respawn');
-  if (oldResp) oldResp.remove();
-  if (!h.alive && h.respawnTimer > 0){
-    const r = document.createElement('div');
-    r.className = 'respawn';
-    r.textContent = `−${h.respawnTimer}`;
-    els.portrait.appendChild(r);
-  }
+  // HP/MP
+  const hpPct = h.hpPercent ?? 0;
+  const mpPct = h.manaPercent ?? 0;
+  $('hp-fill').style.width = hpPct + '%';
+  $('mp-fill').style.width = mpPct + '%';
+
+  $('hp-text').textContent = `${Math.round(hpPct)}%`;
+  $('mp-text').textContent = `${Math.round(mpPct)}%`;
+
+  // KDA / GPM
+  $('kda').textContent = (h.kills !== undefined)
+    ? `${h.kills} / ${h.deaths} / ${h.assists}` : '0 / 0 / 0';
+
+  const nw = h.netWorth ? (h.netWorth / 1000).toFixed(1) + 'k' : '0k';
+  $('gpm-nw').textContent = (h.gpm !== undefined)
+    ? `${h.gpm} / ${nw}` : '0 / 0k';
+
+  // Предметы
+  renderItems(h.items);
 }
 
-/* ================================================================
-   ПРЕДМЕТЫ (если сервер добавит items в HeroState)
-   ================================================================ */
-function renderItems(items){
-  const frag = document.createDocumentFragment();
-  for (let i = 0; i < 6; i++){
-    const id = items?.[i] ?? 0;
-    const d = document.createElement('div');
-    d.className = 'item' + (id ? '' : ' empty');
-    if (id){
-      const img = document.createElement('img');
-      img.src = itemImg(id); img.alt = '';
-      d.appendChild(img);
-    }
-    frag.appendChild(d);
-  }
-  els.items.replaceChildren(frag);
-}
-
-/* ================================================================
-   ТАЙМАУТ «НЕТ ДАННЫХ»
-   ================================================================ */
+/* Таймаут «нет данных» */
 setInterval(() => {
-  if (lastOverlayAt && Date.now() - lastOverlayAt > STALE_TIMEOUT){
-    $('topbar').classList.add('hidden');
-    els.panel.classList.add('hidden');
+  if (lastUpdate && Date.now() - lastUpdate > STALE_TIMEOUT) {
+    $('player-panel').classList.remove('visible');
+    $('top-bar-container').classList.add('stale');
   }
 }, 1000);
 
-/* ================================================================
-   WEBSOCKET
-   ================================================================ */
+/* WebSocket */
 const socket = new SockJS('/ws');
 const stompClient = new StompJs.Client({
   webSocketFactory: () => socket,
   reconnectDelay: 3000,
-  onConnect(){
-    console.log('[overlay] connected');
+  onConnect() {
+    console.log('[Overlay] WS Connected');
     stompClient.subscribe('/topic/overlay', msg => {
       try { updateOverlay(JSON.parse(msg.body)); }
-      catch(e){ console.error('bad overlay json', e); }
+      catch(e) { console.error('JSON parse error', e); }
     });
   }
 });
 stompClient.activate();
 
-/* Начальное состояние пиков */
-renderPicks(els.picksR, []);
-renderPicks(els.picksD, []);
+// Инициализация пустых пиков
+renderPicks($('picks-radiant'), []);
+renderPicks($('picks-dire'), []);
 </script>
 </body>
 </html>

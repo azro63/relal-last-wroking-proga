@@ -1,0 +1,300 @@
+/* ============================================================
+   Scoreboard Overlay — ocean blue theme
+   ============================================================ */
+
+@import url('common.css');
+
+/* --- Full-screen background --------------------------------- */
+.overlay-container {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(175deg, var(--ocean-deep) 0%, #071a2e 40%, #0b2545 100%);
+}
+
+/* --- Animated wave layers ----------------------------------- */
+.wave-layer {
+  position: absolute;
+  bottom: 0;
+  left: -50%;
+  width: 200%;
+  height: 120px;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 100%, rgba(79, 195, 247, .08) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 30% 100%, rgba(0, 229, 255, .06) 0%, transparent 50%);
+  animation: wave 12s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.wave-layer:nth-child(2) {
+  height: 80px;
+  opacity: .5;
+  animation-duration: 18s;
+  animation-direction: reverse;
+}
+
+/* --- Top bar (score + timer) -------------------------------- */
+.top-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 40px 14px;
+  gap: 32px;
+}
+
+.team-score {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 200px;
+}
+.team-score.radiant { justify-content: flex-end; }
+.team-score.dire    { justify-content: flex-start; }
+
+.team-label {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  opacity: .85;
+}
+
+.score-value {
+  font-size: 56px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.team-score.radiant .score-value { color: var(--team-radiant); }
+.team-score.dire    .score-value { color: var(--team-dire); }
+
+.timer-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.timer-value {
+  font-size: 42px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: var(--ocean-white);
+  text-shadow: 0 0 16px rgba(79, 195, 247, .5);
+}
+
+.day-night-icon {
+  font-size: 13px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--ocean-foam);
+}
+
+/* --- Economy bar -------------------------------------------- */
+.economy-section {
+  position: relative;
+  z-index: 2;
+  padding: 0 40px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.economy-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+.economy-row.radiant { justify-content: flex-end; }
+.economy-row.dire    { justify-content: flex-start; }
+
+.economy-label { min-width: 80px; }
+.economy-row.radiant .economy-label { text-align: right; }
+.economy-row.dire .economy-label    { text-align: left; }
+
+.economy-bar-track {
+  flex: 1;
+  height: 8px;
+  background: rgba(255,255,255,.08);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.economy-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width .6s ease;
+}
+.economy-bar-fill.radiant {
+  background: linear-gradient(90deg, var(--team-radiant-dim), var(--team-radiant));
+  float: right;
+}
+.economy-bar-fill.dire {
+  background: linear-gradient(90deg, var(--team-dire-dim), var(--team-dire));
+}
+
+.economy-value { min-width: 90px; text-align: right; font-size: 13px; }
+.economy-row.dire .economy-value { text-align: left; }
+
+.economy-diff {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--ocean-light);
+}
+
+/* --- Hero panels -------------------------------------------- */
+.hero-panels {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 24px 24px;
+  gap: 24px;
+}
+
+.hero-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hero-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  border-radius: var(--radius-sm);
+  background: rgba(255,255,255,.04);
+}
+.hero-panel.radiant .hero-panel-header { color: var(--team-radiant); }
+.hero-panel.dire    .hero-panel-header { color: var(--team-dire); }
+
+.hero-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255,255,255,.04);
+  transition: background .2s;
+  animation: fadeIn .3s ease-out both;
+}
+.hero-card:hover { background: rgba(255,255,255,.08); }
+
+.hero-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ocean-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ocean-foam);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.hero-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-info { flex: 1; min-width: 0; }
+
+.hero-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-hp-bar-track, .hero-mana-bar-track {
+  height: 4px;
+  background: rgba(255,255,255,.1);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.hero-hp-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4caf50, #81c784);
+  border-radius: 2px;
+  transition: width .4s ease;
+}
+.hero-mana-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2196f3, #64b5f6);
+  border-radius: 2px;
+  transition: width .4s ease;
+}
+
+.hero-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.hero-level {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ocean-light);
+  font-family: var(--font-mono);
+}
+
+.hero-status {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+.hero-status.dead { color: var(--team-dire); }
+.hero-status.alive { color: #66bb6a; }
+
+.respawn-timer {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--team-dire);
+}
+
+/* --- Connection status indicator ----------------------------- */
+.connection-status {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ocean-foam);
+  opacity: .7;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f44336;
+}
+.status-dot.connected { background: #4caf50; }
